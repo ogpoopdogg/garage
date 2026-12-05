@@ -309,6 +309,22 @@ test('My vehicles (garage_personal/{uid}): only that staff member or admin reads
   await assertFails(as('matt@ec.com').ref('garage_personal/' + 'matt@ec.com'.replace(/[^a-z]/g, '') + '/vehicles/car/name').set('Car'));
 });
 
+// New problems screen: each person's Got it is saved in their own garage_personal/{uid}/problem_reads/company-seen,
+// so the database rules don't change; only that person can read or write it
+test('each person\'s own "seen the new problems" mark: only they read and write it', async () => {
+  const sam = await staff('sam@ec.com');
+  const mark = 'garage_personal/' + 'sam@ec.com'.replace(/[^a-z]/g, '') + '/problem_reads/company-seen';
+  await assertSucceeds(sam.ref(mark).set({ at: 1700000000000, by: 'sam@ec.com' }));
+  await assertSucceeds(sam.ref(mark).once('value'));
+  const desirae = as('desirae@ec.com');
+  await assertSucceeds(desirae.ref('garage_personal/' + 'desirae@ec.com'.replace(/[^a-z]/g, '') + '/problem_reads/company-seen').set({ at: 1700000000000, by: 'desirae@ec.com' }));
+  await assertFails(sam.ref(mark).set({ by: 'sam@ec.com' }));
+  for (const db of [admin(), await staff('pat@ec.com'), as('matt@ec.com')]) {
+    await assertFails(db.ref(mark).once('value'));
+    await assertFails(db.ref(mark).set({ at: 1, by: 'x' }));
+  }
+});
+
 // The Change log tab (garage/changelog): admins and staff add a line with each change; nobody can change or delete
 // one, not even the admins. A line says who wrote it (their own sign-in email) and when (the server's time).
 test('change log: admins and staff only add lines; a line can\'t be changed or deleted, by anyone', async () => {
