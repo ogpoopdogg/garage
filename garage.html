@@ -620,6 +620,20 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
         }
+        /* New problems: a full screen when Garage opens, until this person taps Got it (each person has their own) */
+        .newprobs {
+            position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: #2a0c09; color: var(--text, #fff);
+            padding: calc(env(safe-area-inset-top, 0px) + 40px) 20px calc(env(safe-area-inset-bottom, 0px) + 24px); overflow-y: auto;
+        }
+        .newprobs[hidden] { display: none; }
+        .newprobs .np-in { width: min(640px, 100%); margin: 0 auto; flex: 1; display: flex; flex-direction: column; }
+        .newprobs .np-big { font-family: var(--font-display); font-weight: 800; font-size: clamp(3.2rem, 15vw, 4.6rem); line-height: 0.9; color: var(--red); text-transform: uppercase; }
+        .newprobs .np-lead { color: #f3d6d2; font-size: 1.1rem; margin: 10px 0 18px; }
+        .newprobs .entry { background: rgba(0, 0, 0, 0.25); }
+        .newprobs .entry + .entry { margin-top: 10px; }
+        .newprobs .np-foot { margin-top: auto; padding-top: 18px; display: grid; gap: 10px; }
+        .newprobs .np-foot .btn { width: 100%; height: 56px; font-size: 1.2rem; }
+        .newprobs .np-note { color: #c9a8a3; font-size: 0.88rem; text-align: center; }
     </style>
 </head>
 <body>
@@ -990,6 +1004,20 @@
         </form>
     </div>
 
+    <!-- New problems since this person last tapped Got it (shown when Garage opens) -->
+    <div class="newprobs" id="newProbs" role="dialog" aria-modal="true" aria-labelledby="newProbsTitle" hidden>
+        <div class="np-in">
+            <h2 class="np-big" id="newProbsTitle">New problems</h2>
+            <p class="np-lead" id="newProbsLead"></p>
+            <div id="newProbsList"></div>
+            <div class="np-foot">
+                <button type="button" class="btn primary" id="newProbsOk">Got it</button>
+                <button type="button" class="btn" id="newProbsOpen">Open Vehicle checks</button>
+                <p class="np-note">Only for you. Everyone else sees the new ones until they tap Got it themselves.</p>
+            </div>
+        </div>
+    </div>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <div class="update-bar" id="updateBar" role="status"><span>Garage was updated.</span><button type="button" class="btn sm primary" id="updateBtn">Reload</button></div>
 
@@ -1237,6 +1265,7 @@
         }
         function clearData() {
             problemReads = {}; problemSent = {}; problemCleared = {}; oilCleared = {}; oilShown = {}; shownShifts = {}; oilRange = null;
+            seenMark = undefined;
             aiPromptsRaw = null; aiPrompts = g.aiPromptList(null);
             cats = []; catsRaw = null; stored = {}; reports = {}; problemEdits = {}; oilPlans = {}; oilLast = {}; employees = {}; shiftsByEk = {}; trash = {}; history = [];
             gpsRaw = null; vansRaw = {}; vehicles = []; loaded = {}; loadErr = null; savedCopyAt = 0;
@@ -1287,6 +1316,7 @@
             applyRole();
             show("appScreen");
             signedInAt = Date.now();
+            newProbsArmed = true;
             loadCopy(u.email);
             startAll();
             setTimeout(render, 4100); // shows the no-signal note if Firebase still hasn't connected
@@ -1364,6 +1394,7 @@
             sub("problemSent", ref(db, G.problemSent), s => { problemSent = s.val() || {}; });
             sub("problemCleared", ref(db, G.problemCleared), s => { problemCleared = s.val() || {}; });
             if (personal) return; // My vehicles: no van list, GPS units or oil checks from the time clock
+            watchSeen();
             sub("vans", ref(db, P.vans), s => { vansRaw = s.val() || {}; syncVehicles(); });
             if (GPS_UNITS_ARE_VEHICLES) get(ref(db, P.gps)).then(s => { gpsRaw = s.val(); syncVehicles(); saveCopySoon(); render(); }).catch(err => toast("Couldn't load the GPS units: " + errMsg(err), true));
             sub("oilCleared", ref(db, G.oilCleared), s => { oilCleared = s.val() || {}; });
@@ -1764,6 +1795,7 @@
                 if ($("aiModal").classList.contains("show")) aiRender();
                 } finally { lookCache = null; }
                 afterNav();
+                newProblemsCheck();
             });
         }
         function renderBanner() {
@@ -1871,6 +1903,64 @@
                 await write({ [P.oilPlan + "/ask/" + key]: serverTimestamp() }, { vkey: key, text: "Asked for an oil check at the next shift" });
                 toast("The next driver of " + vName(key) + " will be asked to check the oil.");
             } catch (err) { toast("Couldn't save: " + errMsg(err), true); }
+        });
+
+        // ---------- New problems since this person last looked ----------
+        // When Garage opens (or comes back on screen after a while), the company problems still open that were reported
+        // since this person last tapped Got it fill the screen. It's each person's own: their Got it is saved in their
+        // own garage_personal/{uid}/problem_reads/company-seen ({ at, by }; at = the newest problem they saw), which
+        // only they can read or write, so it follows them to every device without changing the database rules. A copy
+        // on the device is used too, for when there's no signal. The shared Mark as read is not touched.
+        const SEEN_ID = "company-seen", NEW_FIRST_DAYS = 14;
+        let seenMark;               // undefined: not loaded yet; null: never tapped Got it; else { at, by }
+        let newProbsArmed = false;  // true: show it the next time there's something new (Garage was just opened)
+        let newProbsShown = [];     // the problems on the screen now
+        const seenStore = () => "garage-seen:" + (user ? user.uid : "");
+        const seenLocal = () => { try { return Number(localStorage.getItem(seenStore())) || 0; } catch (e) { return 0; } };
+        function watchSeen() {
+            const path = "garage_personal/" + user.uid + "/problem_reads/" + SEEN_ID;
+            unsubs.push(onValue(ref(db, path), s => { seenMark = s.val() || null; render(); },
+                err => { console.warn("Couldn't load when you last saw the problems", err); seenMark = null; render(); }));
+        }
+        function newProblems() {
+            const at = Math.max(seenMark && typeof seenMark.at === "number" ? seenMark.at : 0, seenLocal());
+            const since = at || now() - NEW_FIRST_DAYS * 86400000; // never tapped Got it: the open ones from the last two weeks
+            const mine = emailKey(user.email);
+            return g.reportList(reports, vanKey).filter(r => r.status === "open" && typeof r.at === "number" && r.at > since && r.ek !== mine);
+        }
+        function newProblemsCheck() {
+            const box = $("newProbs");
+            if (!fleet() || !user || seenMark === undefined || !loaded.reports) { if (!box.hidden && !fleet()) box.hidden = true; return; }
+            const list = newProblems();
+            if (box.hidden) {
+                if (!newProbsArmed || document.querySelector(".modal-backdrop.show")) return;
+                newProbsArmed = false;
+                if (!list.length) return;
+            } else if (!list.length) { box.hidden = true; document.body.style.overflow = ""; return; }
+            newProbsShown = list;
+            const n = list.length;
+            $("newProbsTitle").innerHTML = n === 1 ? "1 new<br>problem" : n + " new<br>problems";
+            $("newProbsLead").textContent = seenMark || seenLocal() ? "Reported since you last looked." : "Still open from the last two weeks.";
+            setHtml($("newProbsList"), list.map(r => '<div class="entry"><div class="e-top"><span class="e-who">Vehicle ' + esc(r.vehicleName || r.vehicleId || "") + '</span><span class="e-when">' + esc(ago(r.at)) + "</span></div>" +
+                '<div class="e-detail">Reported by ' + esc(r.name || empName(r.ek)) + '</div><div class="e-note">' + esc(r.text) + "</div></div>").join(""));
+            if (box.hidden) { box.hidden = false; document.body.style.overflow = "hidden"; $("newProbsOk").focus(); }
+        }
+        async function newProblemsSeen() {
+            const at = Math.max(0, ...newProbsShown.map(r => r.at));
+            $("newProbs").hidden = true; document.body.style.overflow = "";
+            if (!at) return;
+            try { localStorage.setItem(seenStore(), String(Math.max(at, seenLocal()))); } catch (e) { /* the saved one below still counts */ }
+            if (seenMark && seenMark.at >= at) return;
+            try { await update(ref(db), { ["garage_personal/" + user.uid + "/problem_reads/" + SEEN_ID]: { at: at, by: by() } }); }
+            catch (err) { toast("Saved on this phone only (" + errMsg(err) + ").", true); }
+        }
+        $("newProbsOk").addEventListener("click", newProblemsSeen);
+        $("newProbsOpen").addEventListener("click", () => { newProblemsSeen(); go("look", true); });
+        // Coming back to Garage after a while counts as opening it again (an installed app stays open in the background)
+        let hiddenAt = 0;
+        document.addEventListener("visibilitychange", () => {
+            if (document.hidden) { hiddenAt = Date.now(); return; }
+            if (hiddenAt && Date.now() - hiddenAt > 60000) { newProbsArmed = true; render(); }
         });
 
         // ---------- Vehicle problems and oil checks (Vehicle checks tab and each vehicle) ----------
