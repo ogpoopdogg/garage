@@ -79,6 +79,15 @@ the days the oil was checked (no schedule; each log is a service entry named *Oi
   text from a link, so paste it there. People's names aren't sent. **Add them** (when no year, make
   or model is saved) adds a **Vehicle** category the first time, with Year, Make, Model, Trim and
   Engine as its own fields, like any field added in the category window.
+- **Our other vans** (in Ask AI, company vehicles only): adds the open and fixed problems (with fix
+  notes) and the service log of our other vans: **Same make and model** (matched by make and the
+  model's first word, so a Savana 2500 and a Savana 3500 match; the default), **All company vans**, or
+  **Only this van**. Each van sends its newest 25 problems and 25 service entries. Their plates, VINs,
+  parts and people's names aren't sent. Nothing from My vehicles is ever sent.
+- **Year, make and model** (Quick questions page, or **Fill them in** in Ask AI): one list of every
+  company vehicle to fill them in. **Copy for AI** copies a question asking an AI to read them from
+  the saved VINs; pasting its answer back fills in the empty boxes only (outlined), and those are saved
+  with the **AI · check** mark until someone confirms them.
 - **Fill missing info with AI** (at the top of Ask AI, next to its title): puts a prompt in the question box listing every category's fields this
   vehicle has nothing in yet, and asks the AI for new entries in the list categories (a category whose *What*
   field is on). The AI answers each value in its own code box, so each has a copy button, and ends with one

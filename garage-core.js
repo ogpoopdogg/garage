@@ -624,6 +624,148 @@ export function vehicleSummary(s, cats) {
 const PLATE_RE = /\b(plates?|licen[cs]e)\b/i, VIN_RE = /\bvin\b/i;
 export const isPlate = t => PLATE_RE.test(String(t || "")) && !VIN_RE.test(String(t || ""));
 
+// ---------- Ask AI: our other vehicles ----------
+// Ask AI can add the problems, fixes and service of our other company vehicles, so the AI can see when another van of
+// the same make and model had the same problem and what fixed it. Matched by make and model from the Vehicle category.
+const FACT_NAMES = ["year", "make", "model", "trim", "engine"];
+// { year, make, model, trim, engine } of a vehicle (only the ones saved), from its Vehicle category entry
+export function vehicleFacts(s, cats) {
+    const cat = vehicleCat(cats), out = {};
+    if (!cat) return out;
+    for (const it of Object.values((s && s.items) || {})) {
+        if (!it || it.cat !== cat.id) continue;
+        for (const f of entryFields(it, cat, fieldNames(cats))) {
+            const k = String(f.name || "").trim().toLowerCase(), t = String(f.text || "").trim();
+            if (t && FACT_NAMES.includes(k) && !out[k]) out[k] = t;
+        }
+    }
+    return out;
+}
+// The Vehicle category's field for each fact: { year: "xyear", ... } (by the field's name, so a renamed key still works)
+export function factFields(cat) {
+    const out = {};
+    for (const f of (cat && cat.fields) || []) {
+        const k = String(f.name || "").trim().toLowerCase();
+        if (FACT_NAMES.includes(k) && !out[k] && f.key !== "label") out[k] = f.key;
+    }
+    return out;
+}
+// "gmc|savana": the make and the model's first word, so a Savana 2500 and a Savana Cargo 3500 match. Weight numbers
+// stuck to it go (Transit-250, E350, F150). Connect and City stay, as they're other vehicles (Transit Connect).
+// "" when the make or the model is missing.
+const MAKE_SAME = { chevy: "chevrolet", vw: "volkswagen", mercedes: "mercedesbenz", benz: "mercedesbenz" };
+export function modelKey(f) {
+    const make = String((f && f.make) || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const words = String((f && f.model) || "").toLowerCase().split(/[^a-z0-9]+/)
+        .map(w => /[a-z]/.test(w.replace(/\d+(hd)?$/, "")) ? w.replace(/\d+(hd)?$/, "") : w)
+        .filter(w => w && !/^\d+(hd)?$/.test(w));
+    if (!make || !words.length) return "";
+    return (MAKE_SAME[make] || make) + "|" + words[0] + (words[1] === "connect" || words[1] === "city" ? words[1] : "");
+}
+// "2018 GMC Savana 2500 LT"
+export const factsText = f => ["year", "make", "model", "trim"].map(k => f[k]).filter(Boolean).join(" ");
+
+// The other company vehicles to send: [{ key, name, facts, s, problems }], ones with nothing to send left out.
+// o: { key (this vehicle), mode ("same" | "all"), vehicles ([{ key, name }]), stored, cats, problems (reportList() of
+// every vehicle) }. Same make and model first by the nearest year, then by name.
+export function otherVehicles(o) {
+    const facts = k => vehicleFacts(o.stored[k], o.cats);
+    const mine = facts(o.key), mk = modelKey(mine), year = parseInt(mine.year, 10);
+    if (o.mode !== "all" && o.mode !== "same") return [];
+    if (o.mode === "same" && !mk) return [];
+    const out = [];
+    for (const v of o.vehicles || []) {
+        if (!v || v.key === o.key) continue;
+        const f = facts(v.key), same = !!mk && modelKey(f) === mk;
+        if (o.mode === "same" && !same) continue;
+        const s = o.stored[v.key] || {}, problems = (o.problems || []).filter(p => p.vkey === v.key);
+        if (!problems.length && !serviceList(s.service).length) continue;
+        const y = parseInt(f.year, 10);
+        out.push({ key: v.key, name: v.name, facts: f, s: s, problems: problems, same: same, gap: isNaN(year) || isNaN(y) ? 99 : Math.abs(year - y) });
+    }
+    return out.sort((a, b) => (b.same - a.same) || a.gap - b.gap || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
+}
+// How many of the vehicles have no make or model saved (they can't be matched)
+export const unmatched = (vehicles, stored, cats) => (vehicles || []).filter(v => !modelKey(vehicleFacts(stored[v.key], cats))).length;
+
+// The other vehicles, as text to add under this vehicle's records. Each one's newest OTHER_MAX problems and service
+// entries go (the rest are counted), so the whole fleet still pastes. Plates, VINs and people's names aren't sent.
+export const OTHER_MAX = 25;
+export function otherText(list, o) {
+    if (!list.length) return "";
+    const day = t => typeof t === "number" ? o.day(t) : "";
+    const flat = t => String(t || "").replace(/\s+/g, " ").trim();
+    const capped = (lines, n, what) => lines.slice(0, OTHER_MAX).concat(n > OTHER_MAX ? ["  (" + (n - OTHER_MAX) + " older " + what + " not sent)"] : []);
+    const out = ["", "", o.mode === "same" ? "OUR OTHER VEHICLES OF THE SAME MAKE AND MODEL (" + o.model + ")" : "OUR OTHER VEHICLES",
+        "Our records for our other " + (o.mode === "same" ? "vehicles of the same make and model" : "company vehicles") + ". If one of them had the same or a " +
+        "similar problem, say which vehicle, what fixed it, and whether it came back. Don't mix up their records with the vehicle above."];
+    for (const v of list) {
+        const km = currentKm(v.s), f = v.facts;
+        out.push("", "OTHER VEHICLE: " + [v.name, factsText(f), f.engine ? "engine " + f.engine : "", km === null ? "" : fmtKm(km)].filter(Boolean).join(" · "));
+        const open = v.problems.filter(p => p.status === "open"), fixed = v.problems.filter(p => p.status !== "open");
+        if (open.length) out.push("Open problems:", ...capped(open.map(p => "- " + day(p.at) + ": " + flat(p.text)), open.length, "open problems"));
+        if (fixed.length) out.push("Fixed problems:", ...capped(fixed.map(p => "- " + day(p.at) + ": " + flat(p.text) + " | fixed" + (p.doneAt ? " " + day(p.doneAt) : "") +
+            (p.fixNote ? ": " + flat(p.fixNote) : "")), fixed.length, "fixed problems"));
+        const svc = serviceList(v.s.service);
+        if (svc.length) out.push("Service log (newest first):", ...capped(svc.map(e => "- " + [e.day + ": " + e.what, typeof e.km === "number" ? fmtKm(e.km) : "",
+            e.note ? flat(e.note) : ""].filter(Boolean).join("; ")), svc.length, "service entries"));
+    }
+    return out.join("\n");
+}
+
+// ---------- Year, make and model of every vehicle ----------
+// The VIN saved on a vehicle: an entry called VIN, or a field called VIN ("" when there's none)
+export function vinOf(s, cats) {
+    const names = fieldNames(cats);
+    for (const it of Object.values((s && s.items) || {})) {
+        if (!it) continue;
+        const cat = (cats || []).find(c => c.id === it.cat) || null;
+        const fs = entryFields(it, cat, names).filter(f => String(f.text || "").trim());
+        const named = fs.find(f => f.key !== "label" && VIN_RE.test(f.name));
+        if (named) return named.text.trim().toUpperCase();
+        const lab = fs.find(f => f.key === "label");
+        if (lab && VIN_RE.test(lab.text)) {
+            const v = fs.find(f => f.key === "value") || fs.find(f => f.key === "part") || fs.find(f => f.key !== "label" && f.key !== "note" && f.key !== "link");
+            if (v) return v.text.trim().toUpperCase();
+        }
+    }
+    return "";
+}
+// The question for the AI: read the year, make, model, trim and engine from each VIN. rows: [{ name, vin }]
+const MODELS_TAG = "garage_models";
+export function modelsPrompt(rows) {
+    return ["Decode each VIN below and tell me the vehicle's model year, make, model, trim and engine.", "",
+        "RULES",
+        "- Go by the VIN. Leave a value out (empty) when you can't be sure of it. Don't guess.",
+        "- Model without the make, for example Savana 2500, not GMC Savana 2500.",
+        "- Engine short, for example 6.0L V8.",
+        "- Answer with one code block of JSON, exactly like this:",
+        '{"' + MODELS_TAG + '": [{"vehicle": "Van 7", "year": "2018", "make": "GMC", "model": "Savana 2500", "trim": "", "engine": "6.0L V8"}]}',
+        "", "VEHICLES"].concat(rows.map(r => "- " + r.name + ": VIN " + r.vin)).join("\n");
+}
+// The AI's answer: { ok, rows: [{ vehicle, year, make, model, trim, engine }] } or { ok: false, error }
+export function parseModels(text) {
+    const t = String(text || "").replace(/[“”]/g, '"');
+    const tries = [], fence = /```[a-zA-Z]*\s*\n?([\s\S]*?)```/g;
+    let m;
+    while ((m = fence.exec(t))) tries.push(m[1]);
+    const at = t.indexOf(MODELS_TAG), open = at < 0 ? -1 : t.lastIndexOf("{", at);
+    if (open >= 0 && t.lastIndexOf("}") > open) tries.push(t.slice(open, t.lastIndexOf("}") + 1));
+    for (const raw of tries) {
+        if (raw.indexOf(MODELS_TAG) < 0) continue;
+        let j;
+        try { j = JSON.parse(raw.replace(/,\s*([}\]])/g, "$1").trim()); } catch (e) { continue; }
+        if (!j || !Array.isArray(j[MODELS_TAG])) continue;
+        const rows = j[MODELS_TAG].filter(r => r && typeof r === "object" && String(r.vehicle || "").trim()).map(r => {
+            const o = { vehicle: String(r.vehicle).trim() };
+            for (const k of FACT_NAMES) o[k] = String(r[k] === undefined || r[k] === null ? "" : r[k]).trim().slice(0, EXTRA_MAX);
+            return o;
+        });
+        return { ok: true, rows: rows };
+    }
+    return { ok: false, error: "Couldn't find Garage's part of the answer. Copy the AI's whole answer (or its code block that starts with {\"" + MODELS_TAG + "\") and paste it here." };
+}
+
 // The parts that can be sent, in order: [{ key, name, on, group, at }] (on: checked to start with). "c:" + id is a
 // category, "c:" alone the Other group (entries whose category was deleted), there when other is true. Each problem
 // (problems: reportList() for this vehicle) is "p:" + its id, with group "open" or "fixed" and at (when reported).
