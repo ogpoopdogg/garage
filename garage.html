@@ -637,6 +637,23 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
         }
+        /* What's new: a full screen once for each person, until they tap Got it */
+        .whatsnew {
+            position: fixed; inset: 0; z-index: 89; display: flex; flex-direction: column; background: #0d0e10; color: var(--text, #fff);
+            padding: calc(env(safe-area-inset-top, 0px) + 48px) 24px calc(env(safe-area-inset-bottom, 0px) + 24px); overflow-y: auto;
+        }
+        .whatsnew[hidden] { display: none; }
+        .whatsnew .wn-in { width: min(640px, 100%); margin: 0 auto; flex: 1; display: flex; flex-direction: column; }
+        .whatsnew .wn-icon { color: var(--yellow); width: 44px; height: 44px; }
+        .whatsnew .wn-icon svg { width: 44px; height: 44px; }
+        .whatsnew .wn-big { font-family: var(--font-display); font-weight: 800; font-size: clamp(2.2rem, 10vw, 3rem); line-height: 1.05; margin: 14px 0 6px; }
+        .whatsnew .wn-lead { color: var(--muted); margin: 0 0 10px; }
+        .whatsnew .wn-pt { display: flex; gap: 12px; margin: 14px 0; }
+        .whatsnew .wn-n { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--yellow); color: #111; font-weight: 800; display: grid; place-items: center; }
+        .whatsnew .wn-t { font-weight: 700; font-size: 1.08rem; }
+        .whatsnew .wn-d { color: var(--muted); margin-top: 4px; line-height: 1.4; }
+        .whatsnew .wn-foot { margin-top: auto; padding-top: 18px; }
+        .whatsnew .wn-foot .btn { width: 100%; height: 56px; font-size: 1.2rem; }
         /* New problems: a full screen when Garage opens, until this person taps Got it (each person has their own) */
         .newprobs {
             position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: #2a0c09; color: var(--text, #fff);
@@ -1047,6 +1064,17 @@
         </form>
     </div>
 
+    <!-- What's new in Garage: a full screen once for each person, until they tap Got it (WHATS_NEW in the script) -->
+    <div class="whatsnew" id="whatsNew" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle" hidden>
+        <div class="wn-in">
+            <div class="wn-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg></div>
+            <h2 class="wn-big" id="whatsNewTitle">New in Garage</h2>
+            <p class="wn-lead" id="whatsNewLead"></p>
+            <div id="whatsNewList"></div>
+            <div class="wn-foot"><button type="button" class="btn primary" id="whatsNewOk">Got it</button></div>
+        </div>
+    </div>
+
     <!-- New problems since this person last tapped Got it (shown when Garage opens) -->
     <div class="newprobs" id="newProbs" role="dialog" aria-modal="true" aria-labelledby="newProbsTitle" hidden>
         <div class="np-in">
@@ -1308,7 +1336,7 @@
         }
         function clearData() {
             problemReads = {}; problemSent = {}; problemCleared = {}; oilCleared = {}; oilShown = {}; shownShifts = {}; oilRange = null;
-            seenMark = undefined;
+            seenMark = undefined; whatsNewMark = undefined;
             aiPromptsRaw = null; aiPrompts = g.aiPromptList(null);
             cats = []; catsRaw = null; stored = {}; reports = {}; problemEdits = {}; oilPlans = {}; oilLast = {}; employees = {}; shiftsByEk = {}; trash = {}; history = [];
             gpsRaw = null; vansRaw = {}; vehicles = []; loaded = {}; loadErr = null; savedCopyAt = 0;
@@ -1438,6 +1466,7 @@
             sub("problemCleared", ref(db, G.problemCleared), s => { problemCleared = s.val() || {}; });
             if (personal) return; // My vehicles: no van list, GPS units or oil checks from the time clock
             watchSeen();
+            watchWhatsNew();
             sub("vans", ref(db, P.vans), s => { vansRaw = s.val() || {}; syncVehicles(); });
             if (GPS_UNITS_ARE_VEHICLES) get(ref(db, P.gps)).then(s => { gpsRaw = s.val(); syncVehicles(); saveCopySoon(); render(); }).catch(err => toast("Couldn't load the GPS units: " + errMsg(err), true));
             sub("oilCleared", ref(db, G.oilCleared), s => { oilCleared = s.val() || {}; });
@@ -1839,6 +1868,7 @@
                 } finally { lookCache = null; }
                 afterNav();
                 newProblemsCheck();
+                whatsNewCheck();
             });
         }
         function renderBanner() {
@@ -1991,6 +2021,7 @@
         async function newProblemsSeen() {
             const at = Math.max(0, ...newProbsShown.map(r => r.at));
             $("newProbs").hidden = true; document.body.style.overflow = "";
+            whatsNewCheck(); // what's new comes after the new problems
             if (!at) return;
             try { localStorage.setItem(seenStore(), String(Math.max(at, seenLocal()))); } catch (e) { /* the saved one below still counts */ }
             if (seenMark && seenMark.at >= at) return;
@@ -1999,6 +2030,39 @@
         }
         $("newProbsOk").addEventListener("click", newProblemsSeen);
         $("newProbsOpen").addEventListener("click", () => { newProblemsSeen(); go("look", true); });
+        // ---------- What's new ----------
+        // A full screen about a new feature, once for each person (company side only, after any new problems). Their
+        // Got it is saved like the new-problems one, in their own garage_personal/{uid}/problem_reads/{id} ({ at, by }),
+        // so the database rules stay the same; a copy on the device too. For the next update, change id and points.
+        const WHATS_NEW = {
+            id: "whats-new-2026-12", lead: "December update",
+            points: [
+                ["Ask AI now checks our other vans", "When you ask about a van, it adds the problems and fixes from our other vans of the same make and model. If Van 7 had the same problem, the AI sees what fixed it."],
+                ["Year, make and model for every van", "One list to fill them in (Quick questions page). An AI can read them from the VINs."]
+            ]
+        };
+        let whatsNewMark;    // undefined: not loaded yet; null: not tapped Got it; else { at, by }
+        const whatsNewStore = () => "garage-whatsnew:" + (user ? user.uid : "") + ":" + WHATS_NEW.id;
+        const whatsNewLocal = () => { try { return !!localStorage.getItem(whatsNewStore()); } catch (e) { return false; } };
+        function watchWhatsNew() {
+            unsubs.push(onValue(ref(db, "garage_personal/" + user.uid + "/problem_reads/" + WHATS_NEW.id), s => { whatsNewMark = s.val() || null; render(); },
+                err => { console.warn("Couldn't load whether you saw what's new", err); whatsNewMark = null; render(); }));
+        }
+        function whatsNewCheck() {
+            const box = $("whatsNew");
+            if (!box.hidden) { if (!fleet()) { box.hidden = true; document.body.style.overflow = ""; } return; }
+            if (!fleet() || !user || whatsNewMark === undefined || whatsNewMark || whatsNewLocal() || !ready()) return;
+            if (!$("newProbs").hidden || document.querySelector(".modal-backdrop.show")) return; // the new problems first
+            $("whatsNewLead").textContent = WHATS_NEW.lead;
+            setHtml($("whatsNewList"), WHATS_NEW.points.map(([t, d], i) => '<div class="wn-pt"><div class="wn-n">' + (i + 1) + '</div><div><div class="wn-t">' + esc(t) + '</div><div class="wn-d">' + esc(d) + "</div></div></div>").join(""));
+            box.hidden = false; document.body.style.overflow = "hidden"; $("whatsNewOk").focus();
+        }
+        $("whatsNewOk").addEventListener("click", async () => {
+            $("whatsNew").hidden = true; document.body.style.overflow = "";
+            try { localStorage.setItem(whatsNewStore(), "1"); } catch (e) { /* the saved one below still counts */ }
+            try { await update(ref(db), { ["garage_personal/" + user.uid + "/problem_reads/" + WHATS_NEW.id]: { at: now(), by: by() } }); }
+            catch (err) { toast("Saved on this phone only (" + errMsg(err) + ").", true); }
+        });
         // Coming back to Garage after a while counts as opening it again (an installed app stays open in the background)
         let hiddenAt = 0;
         document.addEventListener("visibilitychange", () => {
