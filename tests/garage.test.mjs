@@ -549,3 +549,71 @@ test('quick questions: a name and a question are both needed, any length', () =>
     assert.strictEqual(q.name.length, 500);
     assert.strictEqual(q.text.length, 30000);
 });
+
+import { vehicleFacts, factFields, modelKey, otherVehicles, otherText, unmatched, vinOf, modelsPrompt, parseModels, OTHER_MAX } from '../garage-core.js';
+
+test('other vans: make and model match on the model\'s first word, weight numbers ignored', () => {
+  const k = (make, model) => modelKey({ make, model });
+  assert.strictEqual(k('GMC', 'Savana 2500'), 'gmc|savana');
+  assert.strictEqual(k('gmc', 'Savana Cargo 3500'), 'gmc|savana');
+  assert.strictEqual(k('Ford', 'Transit-250'), 'ford|transit');
+  assert.strictEqual(k('Ford', 'Transit250'), 'ford|transit');
+  assert.strictEqual(k('Ford', 'Transit Connect'), 'ford|transitconnect');
+  assert.strictEqual(k('Chevy', 'Express 2500'), 'chevrolet|express');
+  assert.strictEqual(k('GMC', 'Sierra 2500HD'), 'gmc|sierra');
+  assert.strictEqual(k('GMC', ''), '');
+  assert.strictEqual(k('', 'Savana'), '');
+});
+
+test('other vans: same make and model first by nearest year; nothing private or empty sent', () => {
+  const cats = [{ id: 'vehicle', name: 'Vehicle', order: 0, fields: Object.entries(VEHICLE_CAT_FIELDS).map(([key, f]) => ({ key, name: f.name, on: !f.off, extra: key.startsWith('x') })) },
+    { id: 'plate', name: 'Plate / VIN', order: 1, fields: null }];
+  const car = (year, make, model, more) => Object.assign({ items: { v: { cat: 'vehicle', extra: { xyear: year, xmake: make, xmodel: model } } } }, more);
+  const stored = {
+    1: car('2018', 'GMC', 'Savana 2500', { items: { v: { cat: 'vehicle', extra: { xyear: '2018', xmake: 'GMC', xmodel: 'Savana 2500', xengine: '6.0L V8' } }, p: { cat: 'plate', label: 'VIN', value: '1gtw7afg5k1234567' } } }),
+    2: car('2015', 'GMC', 'Savana 3500', { service: { s: { day: '2026-01-02', what: 'Brake pads', km: 150000 } } }),
+    3: car('2019', 'GMC', 'Savana 2500'),
+    4: car('2020', 'Ford', 'Transit 250', { service: { s: { day: '2026-02-02', what: 'Oil change' } } }),
+    5: { service: { s: { day: '2026-03-03', what: 'Tires' } } }
+  };
+  assert.deepStrictEqual(vehicleFacts(stored[1], cats), { year: '2018', make: 'GMC', model: 'Savana 2500', engine: '6.0L V8' });
+  assert.deepStrictEqual(factFields(cats[0]), { year: 'xyear', make: 'xmake', model: 'xmodel', trim: 'xtrim', engine: 'xengine' });
+  assert.strictEqual(vinOf(stored[1], cats), '1GTW7AFG5K1234567');
+  assert.strictEqual(vinOf(stored[2], cats), '');
+  const vehicles = [1, 2, 3, 4, 5].map(n => ({ key: String(n), name: 'Van ' + n }));
+  const problems = [{ id: 'a', vkey: '3', status: 'fixed', at: 10, doneAt: 20, text: 'Brake light  stays on', fixNote: 'New brake light switch' },
+    { id: 'b', vkey: '1', status: 'open', at: 30, text: 'Brake light on' }];
+  const base = { key: '1', vehicles, stored, cats, problems };
+  // 3 is a year off and has a problem; 2 is three years off; 4 is a Ford; 5 has no make
+  assert.deepStrictEqual(otherVehicles(Object.assign({ mode: 'same' }, base)).map(v => v.key), ['3', '2']);
+  assert.deepStrictEqual(otherVehicles(Object.assign({ mode: 'all' }, base)).map(v => v.key), ['3', '2', '4', '5']);
+  assert.deepStrictEqual(otherVehicles(Object.assign({ mode: 'none' }, base)), []);
+  assert.deepStrictEqual(otherVehicles(Object.assign({ mode: 'same' }, base, { key: '5' })), []);
+  assert.strictEqual(unmatched(vehicles, stored, cats), 1);
+  const text = otherText(otherVehicles(Object.assign({ mode: 'same' }, base)), { mode: 'same', model: 'GMC Savana 2500', day: t => 'd' + t });
+  assert.match(text, /OUR OTHER VEHICLES OF THE SAME MAKE AND MODEL \(GMC Savana 2500\)/);
+  assert.match(text, /OTHER VEHICLE: Van 3 · 2019 GMC Savana 2500/);
+  assert.match(text, /- d10: Brake light stays on \| fixed d20: New brake light switch/);
+  assert.match(text, /OTHER VEHICLE: Van 2 · 2015 GMC Savana 3500 · 150,000 km/);
+  assert.doesNotMatch(text, /1GTW7AFG5K1234567|Van 1\b|Oil change/);
+  assert.strictEqual(otherText([], { mode: 'same' }), '');
+});
+
+test('other vans: each van sends only its newest problems and service', () => {
+  const service = {};
+  for (let i = 0; i < OTHER_MAX + 3; i++) service['s' + i] = { day: '2026-01-' + String(i + 1).padStart(2, '0'), what: 'Job ' + i };
+  const text = otherText([{ key: '2', name: 'Van 2', facts: {}, s: { service }, problems: [] }], { mode: 'all', day: String });
+  assert.match(text, /Job 27/);
+  assert.doesNotMatch(text, /Job 2\b/);
+  assert.match(text, /\(3 older service entries not sent\)/);
+});
+
+test('year, make and model from the VINs: the question, and the answer read back', () => {
+  const q = modelsPrompt([{ name: 'Van 7', vin: '1GTW7AFG5K1234567' }]);
+  assert.match(q, /- Van 7: VIN 1GTW7AFG5K1234567/);
+  assert.match(q, /"garage_models"/);
+  const r = parseModels('Here you go:\n```json\n{"garage_models": [{"vehicle": "Van 7", "year": 2019, "make": "GMC", "model": "Savana 2500", "trim": null, "engine": "6.0L V8"},]}\n```');
+  assert.deepStrictEqual(r, { ok: true, rows: [{ vehicle: 'Van 7', year: '2019', make: 'GMC', model: 'Savana 2500', trim: '', engine: '6.0L V8' }] });
+  assert.strictEqual(parseModels('{“garage_models”: [{“vehicle”: “12”, “make”: “Ford”}]}').rows[0].make, 'Ford');
+  assert.strictEqual(parseModels('no json here').ok, false);
+});
