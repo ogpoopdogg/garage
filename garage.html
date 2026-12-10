@@ -1176,6 +1176,8 @@
         // Removing a company vehicle: only Justin (Justin, 2026-11-19). On My vehicles, each person removes their own.
         const VEHICLE_REMOVER = "justin@ec.com";
         const canRemoveVehicle = () => personal ? isAdmin() : !!user && String(user.email || "").toLowerCase() === VEHICLE_REMOVER;
+        // "Reset all info" (wipes a vehicle's Parts & info, VIN included, e.g. after a wrong VIN): only Justin, everywhere (Justin, 2026-12-10)
+        const canResetInfo = () => !!user && String(user.email || "").toLowerCase() === VEHICLE_REMOVER;
         // The company's vehicles: problems, oil checks, the time clock's vans. Not on My vehicles.
         const fleet = () => isAdmin() && !personal;
         const liveReady = () => (personal ? ["cats", "garage", "reports"] : NEED).every(k => loaded[k] || (k === "reports" && !fleet() && !personal));
@@ -2706,7 +2708,7 @@
                 (openN ? '<span class="tag warn">' + openN + (openN === 1 ? " open problem" : " open problems") + "</span>" : '<span class="tag live">No open problems</span>') +
                 (svcDue === "overdue" ? '<span class="tag warn">Service overdue</span>' : svcDue === "soon" ? '<span class="tag soon">Service due soon</span>' : "") +
                 (v.inClock && a ? oilDueTag(v).tag : personal ? '<span class="tag own">My vehicle</span>' : v.listed ? '<span class="tag own">Added in Garage</span>' : '<span class="tag">Not in the van list</span>') + "</div></div>" +
-                '<div class="panel-actions"><button type="button" class="btn sm primary" id="askAi">Ask AI</button><button type="button" class="btn sm" id="odoBtn">Update km</button>' + (canRemoveVehicle() ? '<button type="button" class="btn sm danger" id="removeVehicle">Remove vehicle</button>' : "") + "</div></div>" +
+                '<div class="panel-actions"><button type="button" class="btn sm primary" id="askAi">Ask AI</button><button type="button" class="btn sm" id="odoBtn">Update km</button>' + (canResetInfo() ? '<button type="button" class="btn sm danger" id="resetInfo">Reset all info</button>' : "") + (canRemoveVehicle() ? '<button type="button" class="btn sm danger" id="removeVehicle">Remove vehicle</button>' : "") + "</div></div>" +
                 '<div class="v-cols"><div>' +
                     ('<div class="card"><div class="card-head"><div><h3>Vehicle problems' + (openN ? ' <span class="tab-count">' + openN + "</span>" : "") + '</h3><p class="hint">' + (a ? "From drivers\' Vehicle Check, or added here. Fixed ones stay here." : "Problems with this vehicle. Fixed ones stay here.") + '</p></div><button type="button" class="btn sm primary" id="addProblem">+ Add problem</button></div>' +
                         '<div class="list">' + (probs.map(r => problemHtml(r, false)).join("") || empty("No problems reported for this vehicle.")) + "</div></div>") +
@@ -2782,6 +2784,7 @@
                 (attn.length ? '<div class="ph-label">Needs attention</div><div class="ph-rows" style="margin-top:0">' +
                     attn.map(([sec, st, t]) => '<button type="button" class="ph-row st-' + st + '" data-sec="' + sec + '"><span class="ph-dot"></span><span class="r-text">' + esc(short(t, 90)) + "</span>" + PI.go + "</button>").join("") + "</div>" : "") +
                 '<div class="ph-label">More</div><div class="ph-rows" style="margin-top:0">' + phRow('data-sec="changes"', PI.clock, "Changes", "Who changed what") +
+                    (canResetInfo() ? phRow('id="resetInfo"', PI.trash, "Reset all info", "Erase Parts &amp; info, VIN too (wrong VIN?)", "danger") : "") +
                     (canRemoveVehicle() ? phRow('id="removeVehicle"', PI.trash, "Remove vehicle", "It goes to the Trash for 30 days", "danger") : "") + "</div>";
         }
         $("vehicleView").addEventListener("toggle", e => {
@@ -3060,6 +3063,23 @@
             } catch (err) { toast("Couldn't remove it: " + errMsg(err), true); }
         }
 
+        // Reset all info: every Parts & info entry (VIN, year/make/model, parts, oil type...) goes to the Trash in one write,
+        // so they share one time and the Trash shows them as one "Put all back". Problems, service, reminders, km and oil stay.
+        async function resetInfo(key) {
+            const v = vehicleByKey(key);
+            if (!v || !canResetInfo()) return;
+            const items = (stored[key] || {}).items || {}, ids = Object.keys(items).filter(id => items[id]);
+            if (!ids.length) { toast(v.name + " has no info saved.", true); return; }
+            const ok = await ask({ title: "Reset all info for " + v.name + "?", danger: true, ok: "Erase " + ids.length + (ids.length === 1 ? " entry" : " entries"),
+                sub: "This erases everything in Parts & info, the VIN too: " + ids.length + (ids.length === 1 ? " entry" : " entries") + ". Problems, fixes, service, reminders, km and oil checks stay. " +
+                    "It all goes to the Trash, where you can put it back in one tap for 30 days." });
+            if (ok === null) return;
+            const u = {};
+            for (const id of ids) { u[G.vehicles + "/" + key + "/items/" + id] = null; trashWrite(u, "item", key, id, items[id]); }
+            try { await write(u, { vkey: key, text: "Reset all info (" + ids.length + (ids.length === 1 ? " entry" : " entries") + " to the Trash)" }); toast("Info erased. It's in the Trash for 30 days."); }
+            catch (err) { toast("Couldn't reset it: " + errMsg(err), true); }
+        }
+
         $("vehicleView").addEventListener("click", e => {
             const key = currentKey();
             if (!key) return;
@@ -3097,6 +3117,7 @@
             else if (e.target.closest("#askAi")) openAi(key);
             else if (e.target.closest("#odoBtn")) updateKm(key);
             else if (e.target.closest("#removeVehicle") && canRemoveVehicle()) removeVehicle(key);
+            else if (e.target.closest("#resetInfo") && canResetInfo()) resetInfo(key);
         });
 
         $("vehicleView").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "phKm") { e.preventDefault(); const k = currentKey(); if (k) phoneKm(k); } });
@@ -3520,8 +3541,14 @@
         function renderTrash() {
             const box = $("trashList");
             if (!ready()) { setHtml(box, loadingHtml()); return; }
-            const list = g.trashList(trash), a = isAdmin();
-            setHtml(box, list.map(t => '<div class="entry"><div class="e-top"><span class="e-who">' + KIND[t.kind] + (t.kind === "vehicle" ? "" : " · " + vehicleLink(t.vkey, t.vname || t.vkey)) +
+            const list = g.trashGroups ? g.trashGroups(g.trashList(trash)) : g.trashList(trash), a = isAdmin();
+            const groupHtml = t => '<div class="entry"><div class="e-top"><span class="e-who">All info · ' + vehicleLink(t.vkey, t.vname || t.vkey) +
+                '</span><span class="e-when">' + esc(ago(t.at)) + "</span></div>" +
+                '<div class="e-what">' + t.items.length + " entries: " + esc(short(t.items.map(trashText).join(" · "), 300)) + "</div>" +
+                '<div class="e-detail">Deleted together by ' + esc((t.by || "").split("@")[0]) + ". Gone for good on " + esc(fmtKey(dayKey(t.at + g.TRASH_DAYS * 86400000))) + ".</div>" +
+                '<div class="e-actions"><button type="button" class="btn sm primary" data-restore-all="' + esc(t.tid) + '">Put all ' + t.items.length + " back</button>" +
+                (a ? '<button type="button" class="btn sm danger" data-purge-all="' + esc(t.tid) + '">Delete all for good</button>' : "") + "</div></div>";
+            setHtml(box, list.map(t => t.group ? groupHtml(t) : '<div class="entry"><div class="e-top"><span class="e-who">' + KIND[t.kind] + (t.kind === "vehicle" ? "" : " · " + vehicleLink(t.vkey, t.vname || t.vkey)) +
                 '</span><span class="e-when">' + esc(ago(t.at)) + "</span></div>" +
                 '<div class="e-what">' + esc(trashText(t)) + "</div>" +
                 '<div class="e-detail">Deleted by ' + esc((t.by || "").split("@")[0]) + ". Gone for good on " + esc(fmtKey(dayKey(t.at + g.TRASH_DAYS * 86400000))) + ".</div>" +
@@ -3530,6 +3557,27 @@
                 empty("The Trash is empty."));
         }
         $("trashList").addEventListener("click", async e => {
+            const ra = e.target.closest("[data-restore-all]"), pa = e.target.closest("[data-purge-all]");
+            if (ra || pa) {
+                const gr = g.trashGroups(g.trashList(trash)).find(x => x.group && x.tid === (ra || pa).dataset[ra ? "restoreAll" : "purgeAll"]);
+                if (!gr) return;
+                const n = gr.items.length, what = n + " entries of " + (gr.vname || gr.vkey);
+                if (pa) {
+                    if (!isAdmin()) return;
+                    if (await ask({ title: "Delete all for good?", sub: what + ". This can't be undone.", ok: "Delete for good", danger: true }) === null) return;
+                    const u = {};
+                    gr.items.forEach(t => { u[G.trash + "/" + t.tid] = null; });
+                    try { await write(u, { vkey: gr.vkey, text: "Deleted for good from the Trash: " + what }); toast("Deleted for good."); }
+                    catch (err) { toast("Couldn't delete: " + errMsg(err), true); }
+                    return;
+                }
+                if (stored[gr.vkey] && stored[gr.vkey].removed) { toast("Vehicle " + (gr.vname || gr.vkey) + " is in the Trash too. Put the vehicle back first.", true); return; }
+                const u = {};
+                for (const t of gr.items) { Object.assign(u, g.restoreWrites(t, G.vehicles) || {}); u[G.trash + "/" + t.tid] = null; }
+                try { await write(u, { vkey: gr.vkey, text: "Put back from the Trash: " + what }); toast("Put back."); }
+                catch (err) { toast("Couldn't put it back: " + errMsg(err), true); }
+                return;
+            }
             const rb = e.target.closest("[data-restore]"), pb = e.target.closest("[data-purge]");
             const t = rb ? trash[rb.dataset.restore] : pb ? trash[pb.dataset.purge] : null;
             if (!t) return;

@@ -5,7 +5,7 @@ import {
   defaultCategories, sortCategories, garageVehicles, reportList, oilList, shiftVehicle, oilMissWhy,
   itemGroups, serviceList, searchGarage, cleanItem, cleanService, cleanLink,
   addMonths, daysBetween, currentKm, reminderState, reminderList, serviceDue, cleanReminder, nextReminder, cleanOdo,
-  stamps, trashList, trashExpired, restoreWrites, toCsv, csvRows, TRASH_DAYS
+  stamps, trashList, trashGroups, trashExpired, restoreWrites, toCsv, csvRows, TRASH_DAYS
 } from '../garage-core.js';
 import { editKeys, editWas, editList, editDrops, withEdit, ITEM_KEYS, SERVICE_KEYS, PROBLEM_KEYS, EDITS_MAX } from '../garage-core.js';
 import { problemMarks, problemUnread, oilMarks, mergeShifts, matchesAll, problemWords, monthWeeks, rangePick, dayOf } from '../garage-core.js';
@@ -616,4 +616,19 @@ test('year, make and model from the VINs: the question, and the answer read back
   assert.deepStrictEqual(r, { ok: true, rows: [{ vehicle: 'Van 7', year: '2019', make: 'GMC', model: 'Savana 2500', trim: '', engine: '6.0L V8' }] });
   assert.strictEqual(parseModels('{“garage_models”: [{“vehicle”: “12”, “make”: “Ford”}]}').rows[0].make, 'Ford');
   assert.strictEqual(parseModels('no json here').ok, false);
+});
+
+test('trashGroups joins items trashed together by Reset all info', () => {
+  const list = [
+    { tid: 'a', kind: 'item', vkey: '12', at: 5, data: {} },
+    { tid: 'b', kind: 'item', vkey: '12', at: 5, data: {} },
+    { tid: 'c', kind: 'item', vkey: '14', at: 5, data: {} },
+    { tid: 'd', kind: 'service', vkey: '12', at: 5, data: {} },
+    { tid: 'e', kind: 'item', vkey: '12', at: 4, data: {} }
+  ];
+  const g = trashGroups(list);
+  assert.strictEqual(g.length, 4);
+  assert.ok(g[0].group);
+  assert.deepStrictEqual(g[0].items.map(t => t.tid), ['a', 'b']);
+  assert.deepStrictEqual(g.slice(1).map(t => t.tid), ['c', 'd', 'e']);
 });
