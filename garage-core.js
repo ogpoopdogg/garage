@@ -487,6 +487,19 @@ export function trashList(trash) {
     return Object.entries(trash || {}).filter(([, t]) => t && t.kind && typeof t.at === "number")
         .map(([tid, t]) => Object.assign({}, t, { tid: tid })).sort((a, b) => b.at - a.at);
 }
+// trashList() with the entries that "Reset all info" trashed together (several items of one vehicle with the same
+// time, since one write gives them all the same server time) joined into one: { group: true, tids, items: [...] }
+export function trashGroups(list) {
+    const out = [], seen = {};
+    for (const t of list) {
+        if (t.kind !== "item") { out.push(t); continue; }
+        const k = t.vkey + "|" + t.at;
+        if (seen[k]) { seen[k].items.push(t); continue; }
+        seen[k] = { group: true, kind: "item", vkey: t.vkey, vname: t.vname, at: t.at, by: t.by, tid: t.tid, items: [t] };
+        out.push(seen[k]);
+    }
+    return out.map(x => x.group && x.items.length === 1 ? x.items[0] : x);
+}
 // The trash older than TRASH_DAYS, to delete for good
 export function trashExpired(trash, now) {
     return trashList(trash).filter(t => t.at < now - TRASH_DAYS * 86400000).map(t => t.tid);
