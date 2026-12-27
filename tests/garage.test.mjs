@@ -632,3 +632,70 @@ test('trashGroups joins items trashed together by Reset all info', () => {
   assert.deepStrictEqual(g[0].items.map(t => t.tid), ['a', 'b']);
   assert.deepStrictEqual(g.slice(1).map(t => t.tid), ['c', 'd', 'e']);
 });
+
+// ---------- Will it fit? ----------
+import { parseInches, fmtInches, fitMeasures, fitDoorWidthAt, fitSideWidthAt, fitCheck, fitStored, fitWrites, FIT_FIELDS, FIT_KEYS, FIT_MAX } from '../garage-core.js';
+
+test('Will it fit: inches typed any usual way', () => {
+  for (const [t, n] of [['47 1/4', 47.25], ['47.25', 47.25], ['47-1/4', 47.25], ['3/4', 0.75], ['47 in', 47], ['47"', 47], ["4' 2\"", 50], ['4 ft 2 in', 50], ["12'", 144], ['  52  ', 52]]) assert.strictEqual(parseInches(t), n, t);
+  assert.strictEqual(parseInches(''), null);
+  for (const t of ['abc', '1/0', '4 x 5', '-3']) assert.ok(Number.isNaN(parseInches(t)), t);
+  assert.deepStrictEqual([47.25, 3, 0.5, 53.4, 49.375, 0.01].map(fmtInches), ['47 1/4', '3', '1/2', '53 3/8', '49 3/8', '0']);
+});
+
+test('Will it fit: every field has its own key and letter; only sensible numbers are kept', () => {
+  assert.strictEqual(new Set(FIT_KEYS).size, FIT_FIELDS.length);
+  assert.strictEqual(new Set(FIT_FIELDS.map(f => f[1])).size, FIT_FIELDS.length);
+  assert.deepStrictEqual(fitMeasures({ m: { doorW: 53, doorH: 0, insideH: 'x', floorLen: FIT_MAX + 1, color: 3 } }), { doorW: 53 });
+  assert.deepStrictEqual(fitMeasures(null), {});
+});
+
+const VAN = { doorW: 53.4, doorTopW: 47, doorH: 49.4, narrowAt: 38, wellsW: 52.5, insideW: 68, floorLen: 146, doorToWell: 20, wellLen: 30, insideH: 55.1, sideW: 45, sideH: 48, sideCornerAt: 44 };
+
+test('Will it fit: the back door narrows above D, the side door has round top corners', () => {
+  assert.strictEqual(fitDoorWidthAt(VAN, 10), 53.4);
+  assert.strictEqual(fitDoorWidthAt(VAN, 38), 53.4);
+  assert.ok(Math.abs(fitDoorWidthAt(VAN, 49.4) - 47) < 1e-9);
+  assert.strictEqual(fitDoorWidthAt(VAN, 50), 0);
+  assert.strictEqual(fitDoorWidthAt({ doorW: 50, doorH: 50 }, 49), 50); // no B or D: a plain rectangle
+  assert.strictEqual(fitDoorWidthAt({ doorW: 50 }, 10), null);
+  assert.strictEqual(fitSideWidthAt(VAN, 44), 45);
+  assert.ok(fitSideWidthAt(VAN, 47) < 45 && fitSideWidthAt(VAN, 47) > 40);
+});
+
+test('Will it fit: fits, fits turned, too wide where the door narrows, beside the wheel wells, tilted, too long', () => {
+  let r = fitCheck(VAN, { l: 48, w: 40, h: 44 });
+  assert.strictEqual(r.back.ok, true); assert.strictEqual(r.back.asIs, true); assert.ok(Math.abs(r.back.spare - 5.4) < 1e-9);
+  // 52 wide and 46 tall hits the top corners; laid on its side it goes in
+  r = fitCheck(VAN, { l: 30, w: 52, h: 46 });
+  assert.strictEqual(r.back.ok, true); assert.strictEqual(r.back.asIs, false);
+  assert.match(r.back.was.why.join(' '), /where it narrows/);
+  assert.ok(r.back.o.ht <= 38);
+  // Turned so it sits between the wheel wells when it can
+  r = fitCheck(VAN, { l: 18, w: 53, h: 30 });
+  assert.strictEqual(r.back.ok, true); assert.strictEqual(r.back.place, ''); assert.strictEqual(r.back.o.len, 53);
+  // Wider than between the wheel wells every way it fits the door: on the floor in front of them
+  r = fitCheck(VAN, { l: 53, w: 53, h: 20 });
+  assert.strictEqual(r.back.ok, true); assert.strictEqual(r.back.place, 'in front of the wheel wells');
+  // Longer than the floor: only tilted up; much longer: no
+  r = fitCheck(VAN, { l: 150, w: 6, h: 6 });
+  assert.strictEqual(r.back.ok, true); assert.strictEqual(r.back.tilted, true);
+  r = fitCheck(VAN, { l: 200, w: 6, h: 6 });
+  assert.strictEqual(r.back.ok, false); assert.match(r.back.why[0], /Too long for the floor by 54 in/);
+  // Not measured yet: says which letters are missing
+  r = fitCheck({ doorW: 50 }, { l: 1, w: 1, h: 1 });
+  assert.strictEqual(r.back.ok, null); assert.deepStrictEqual(r.back.need.sort(), ['C', 'E', 'I']);
+  assert.deepStrictEqual(r.side.need, ['N', 'O']);
+  assert.strictEqual(fitCheck(VAN, { l: 0, w: 1, h: 1 }), null);
+});
+
+test('Will it fit: kept with the cleared oil checks (no new rules), read back per vehicle', () => {
+  const u = fitWrites('garage/oil_cleared', '12', { doorW: 53.375, doorH: 49.4 }, 'justin@ec.com', 5);
+  assert.deepStrictEqual(u['garage/oil_cleared/_fit_12/doorW'], { at: 53.375, by: 'justin@ec.com' });
+  assert.strictEqual(u['garage/oil_cleared/_fit_12/wellsW'], null);
+  assert.deepStrictEqual(u['garage/oil_cleared/_fit_12/_saved'], { at: 5, by: 'justin@ec.com' });
+  assert.deepStrictEqual(fitWrites('garage/oil_cleared', '12', {}, 'j', 5), { 'garage/oil_cleared/_fit_12': null });
+  const cleared = { 'sam@ec,com': { s1: { at: 1, by: 'j' } }, _fit_12: { doorW: { at: 53.375, by: 'j' }, doorH: { at: 49.4, by: 'j' }, _saved: { at: 5, by: 'j' } } };
+  assert.deepStrictEqual(fitStored(cleared), { 12: { m: { doorW: 53.375, doorH: 49.4 }, at: 5, by: 'j' } });
+  assert.deepStrictEqual(fitMeasures(fitStored(cleared)['12']), { doorW: 53.375, doorH: 49.4 });
+});

@@ -1122,3 +1122,194 @@ export function changeCounts(list) {
     for (const e of list) n[e.cat] = (n[e.cat] || 0) + 1;
     return n;
 }
+
+// ---------- Will it fit? ----------
+// Each company vehicle's cargo opening sizes, in inches, typed in by an admin, and a check of whether a piece of freight
+// (length, width, height) goes in through the back doors or the side door.
+// Saved with no new database rules (Justin, 2026-12-27): in garage/oil_cleared, whose rules already let only the admins
+// write, and whose entries are { at: number, by: text }:
+//   garage/oil_cleared/_fit_{vkey}/{key}     { at: inches, by }   one per measurement (key: FIT_KEYS)
+//   garage/oil_cleared/_fit_{vkey}/_saved    { at: time, by }     when they were last changed, and who by
+// An employee key always has an @ in it, so "_fit_..." is never a real employee's cleared oil checks.
+// The letters are the ones on the drawings; the keys are what's saved (they never change, the letters could).
+export const FIT_FIELDS = [
+    // [key, letter, name, which drawing it's on: back (the back doors), floor (inside), side (the side door)]
+    ["doorW", "A", "Door width at the floor", "back"],
+    ["doorTopW", "B", "Door width at the top", "back"],
+    ["doorH", "C", "Door height (floor to top)", "back"],
+    ["narrowAt", "D", "Height where the sides start to narrow", "back"],
+    ["wellsW", "E", "Between the wheel wells", "back"],
+    ["wellH", "F", "Wheel well height", "back"],
+    ["insideW", "G", "Inside width above the wheel wells", "back"],
+    ["floorH", "H", "Floor height from the ground", "back"],
+    ["floorLen", "I", "Floor length (back doors to seats)", "floor"],
+    ["doorToWell", "J", "Back doors to the wheel wells", "floor"],
+    ["wellLen", "K", "Wheel well length", "floor"],
+    ["insideH", "L", "Inside height", "floor"],
+    ["wallW", "M", "Wall to wall, widest part", "floor"],
+    ["sideW", "N", "Side door width", "side"],
+    ["sideH", "O", "Side door height", "side"],
+    ["sideCornerAt", "P", "Height where its top corners start", "side"],
+    ["sideToBack", "Q", "Side door to the back doors (inside)", "side"]
+];
+export const FIT_KEYS = FIT_FIELDS.map(f => f[0]);
+export const FIT_MAX = 1200; // inches (100 ft)
+export const FIT_PREFIX = "_fit_";
+const fitLetter = k => (FIT_FIELDS.find(f => f[0] === k) || [])[1] || "";
+
+// "47 1/4", "47.25", "47-1/4", "3/4", "4' 2\"", "4 ft 2 in", "12'" -> inches (a number); "" -> null; anything else -> NaN
+export function parseInches(text) {
+    let t = String(text === undefined || text === null ? "" : text).trim().toLowerCase().replace(/,/g, ".").replace(/[″”]/g, '"').replace(/[′’]/g, "'");
+    if (!t) return null;
+    let feet = 0;
+    const f = t.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft|feet|foot)\s*/);
+    if (f) { feet = Number(f[1]); t = t.slice(f[0].length); }
+    t = t.replace(/\s*(?:"|in|inch|inches)$/, "").trim();
+    if (!t) return f ? feet * 12 : NaN;
+    const m = t.match(/^(\d+(?:\.\d+)?)?(?:(?:\s+|\s*-\s*)?(\d+)\s*\/\s*(\d+))?$/);
+    if (!m || (m[1] === undefined && m[2] === undefined)) return NaN;
+    let n = m[1] !== undefined ? Number(m[1]) : 0;
+    if (m[2] !== undefined) { const d = Number(m[3]); if (!d) return NaN; n += Number(m[2]) / d; }
+    return feet * 12 + n;
+}
+// 47.25 -> "47 1/4" (to the nearest 1/8 inch), 3 -> "3", 0.5 -> "1/2"
+export function fmtInches(n) {
+    if (typeof n !== "number" || !isFinite(n)) return "";
+    const neg = n < 0, eighths = Math.round(Math.abs(n) * 8), whole = Math.floor(eighths / 8);
+    let num = eighths % 8, den = 8;
+    while (num && num % 2 === 0) { num /= 2; den /= 2; }
+    return (neg && eighths ? "-" : "") + (whole || !num ? String(whole) : "") + (num ? (whole ? " " : "") + num + "/" + den : "");
+}
+// The saved measurements (garage/fit/{vkey}), keeping only known keys with a sensible number
+export function fitMeasures(raw) {
+    const m = (raw && raw.m) || {}, out = {};
+    for (const k of FIT_KEYS) if (typeof m[k] === "number" && isFinite(m[k]) && m[k] > 0 && m[k] <= FIT_MAX) out[k] = m[k];
+    return out;
+}
+// The back doors' opening width at a height (inches up from the floor): A up to D, then narrowing in a straight line
+// to B at the top (C). Unknown (no A or C): null. Above the door: 0.
+export function fitDoorWidthAt(m, y) {
+    const A = m.doorW, B = m.doorTopW, C = m.doorH, D = m.narrowAt;
+    if (!A || !C) return null;
+    if (y > C) return 0;
+    if (!B || B >= A || !D || D >= C || y <= D) return A;
+    return A - (A - B) * (y - D) / (C - D);
+}
+// The side door's opening width at a height: N up to P, then its round top corners (radius O - P) take some off each side
+export function fitSideWidthAt(m, y) {
+    const N = m.sideW, O = m.sideH, P = m.sideCornerAt;
+    if (!N || !O) return null;
+    if (y > O) return 0;
+    if (!P || P >= O || y <= P) return N;
+    const r = Math.min(O - P, N / 2), dy = Math.min(y - P, r);
+    return N - 2 * (r - Math.sqrt(r * r - dy * dy));
+}
+// The ways a box can be turned: { len (front to back), wid (across), ht (up) }
+function fitTurns(d) {
+    const [a, b, c] = d, seen = new Set(), out = [];
+    for (const [len, wid, ht] of [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]]) {
+        const k = len + "|" + wid + "|" + ht;
+        if (!seen.has(k)) { seen.add(k); out.push({ len, wid, ht }); }
+    }
+    return out;
+}
+// Inside the van, for a piece lying len long (front to back), wid across and ht tall
+function fitInside(m, o) {
+    const need = [], why = [];
+    let spare = Infinity, ok = true, tilted = false, place = "";
+    if (m.insideH) {
+        if (o.ht > m.insideH) { ok = false; why.push("Too tall inside by " + fmtInches(o.ht - m.insideH) + " in (L)"); }
+        else spare = Math.min(spare, m.insideH - o.ht);
+    }
+    const wide = m.insideW || m.wallW;
+    if (wide && o.wid > wide) { ok = false; why.push("Too wide inside by " + fmtInches(o.wid - wide) + " in (" + (m.insideW ? "G" : "M") + ")"); }
+    else if (m.wellsW) {
+        if (o.wid > m.wellsW) {
+            // Wider than between the wheel wells: it has to sit on the floor behind them or in front of them
+            const front = m.floorLen && m.doorToWell && m.wellLen ? m.floorLen - m.doorToWell - m.wellLen : null;
+            if (m.doorToWell && o.len <= m.doorToWell) { place = "behind the wheel wells"; spare = Math.min(spare, m.doorToWell - o.len); }
+            else if (front !== null && o.len <= front) { place = "in front of the wheel wells"; spare = Math.min(spare, front - o.len); }
+            else {
+                ok = false; why.push("Wider than between the wheel wells by " + fmtInches(o.wid - m.wellsW) + " in (E)");
+                if (!m.doorToWell || !m.wellLen) need.push("J", "K");
+            }
+        } else spare = Math.min(spare, m.wellsW - o.wid);
+    } else need.push("E");
+    if (m.floorLen) {
+        if (o.len > m.floorLen) {
+            // Longer than the floor: maybe tilted up, from the floor at the back doors to the ceiling at the front
+            const diag = m.insideH ? Math.sqrt(m.floorLen * m.floorLen + m.insideH * m.insideH) - o.ht : 0;
+            if (m.insideH && o.len <= diag) { tilted = true; spare = Math.min(spare, diag - o.len); }
+            else { ok = false; why.push("Too long for the floor by " + fmtInches(o.len - m.floorLen) + " in (I)"); }
+        } else spare = Math.min(spare, m.floorLen - o.len);
+    } else need.push("I");
+    return { ok: ok ? (need.length ? null : true) : false, spare: spare === Infinity ? null : spare, tilted, place, why, need: Array.from(new Set(need)) };
+}
+// Through a door: widthAt(m, height) and the door's height key; the piece's end (wid across, ht up) goes through
+function fitDoor(m, o, widthAt, hKey, wKey) {
+    const w = widthAt(m, o.ht), H = m[hKey];
+    if (w === null) return { ok: null, why: [], need: [fitLetter(wKey), fitLetter(hKey)].filter((l, i) => !m[[wKey, hKey][i]]) };
+    if (o.ht > H) return { ok: false, why: ["Too tall for the door by " + fmtInches(o.ht - H) + " in (" + fitLetter(hKey) + ")"], need: [] };
+    if (o.wid > w) return { ok: false, why: ["Too wide for the door by " + fmtInches(o.wid - w) + " in" + (w < m[wKey] ? ", where it narrows near the top" : " (" + fitLetter(wKey) + ")")], need: [] };
+    return { ok: true, spare: Math.min(H - o.ht, w - o.wid), why: [], need: [] };
+}
+// Does a piece of freight fit? dims = { l, w, h } in inches (l: its length, going into the van; w: across; h: up).
+// Returns null for a missing size, or { back, side }, each:
+//   { ok: true | false | null (some measurements aren't saved yet: need lists their letters),
+//     o: { len, wid, ht } the way it goes in, asIs: it goes in the way it was typed (false: turned),
+//     spare: inches to spare at the tightest place, tilted: only tilted up, place: where on the floor (beside the wells),
+//     why: [what's in the way], need: [letters], was: the result the way it was typed when it had to be turned }
+export function fitCheck(m, dims) {
+    m = m || {};
+    const d = [dims && dims.l, dims && dims.w, dims && dims.h].map(Number);
+    if (d.some(x => !(x > 0))) return null;
+    const given = { len: d[0], wid: d[1], ht: d[2] };
+    const one = side => o => {
+        // Through the side door the piece goes in sideways (its length across the van) or long side first and turned inside
+        const door = side
+            ? [fitDoor(m, { wid: o.wid, ht: o.ht }, fitSideWidthAt, "sideH", "sideW"), fitDoor(m, { wid: o.len, ht: o.ht }, fitSideWidthAt, "sideH", "sideW")]
+                .sort((a, b) => (b.ok === true) - (a.ok === true) || (b.spare || 0) - (a.spare || 0))[0]
+            : fitDoor(m, o, fitDoorWidthAt, "doorH", "doorW");
+        const ins = fitInside(m, o);
+        const ok = door.ok === false || ins.ok === false ? false : door.ok === null || ins.ok === null ? null : true;
+        const spare = [door.spare, ins.spare].filter(x => typeof x === "number");
+        return { ok, o, spare: spare.length ? Math.min(...spare) : null, tilted: ins.tilted, place: ins.place, why: door.why.concat(ins.why), need: Array.from(new Set(door.need.concat(ins.need))) };
+    };
+    const best = fn => {
+        const asIs = fn(given);
+        if (asIs.ok === true && !asIs.tilted && !asIs.place) return Object.assign(asIs, { asIs: true });
+        // Flat on the floor between the wheel wells first, then beside them, then tilted; the most room to spare
+        const rank = r => (r.tilted ? 2 : 0) + (r.place ? 1 : 0);
+        const turned = fitTurns(d).map(fn).filter(r => r.ok === true).sort((a, b) => rank(a) - rank(b) || (b.spare || 0) - (a.spare || 0));
+        if (turned.length && (asIs.ok !== true || rank(turned[0]) < rank(asIs))) {
+            const r = turned[0], same = r.o.len === given.len && r.o.wid === given.wid && r.o.ht === given.ht;
+            return Object.assign(r, { asIs: same }, same ? {} : { was: asIs });
+        }
+        return Object.assign(asIs, { asIs: true });
+    };
+    return {
+        back: best(one(false)),
+        side: m.sideW || m.sideH ? best(one(true)) : { ok: null, o: given, asIs: true, spare: null, tilted: false, place: "", why: [], need: ["N", "O"] }
+    };
+}
+
+// Every vehicle's saved measurements from garage/oil_cleared: { vkey: { m: { key: inches }, at, by } }
+export function fitStored(cleared) {
+    const out = {};
+    for (const [ek, recs] of Object.entries(cleared || {})) {
+        if (!ek.startsWith(FIT_PREFIX) || !recs) continue;
+        const m = {};
+        for (const k of FIT_KEYS) if (recs[k] && typeof recs[k].at === "number") m[k] = recs[k].at;
+        const saved = recs._saved || {};
+        out[ek.slice(FIT_PREFIX.length)] = { m: m, at: typeof saved.at === "number" ? saved.at : null, by: saved.by || "" };
+    }
+    return out;
+}
+// The writes that save a vehicle's measurements (next: { key: inches }, only the ones filled in); none filled in: erases them
+export function fitWrites(base, vkey, next, by, at) {
+    const p = base + "/" + FIT_PREFIX + vkey, u = {};
+    if (!Object.keys(next || {}).length) { u[p] = null; return u; }
+    for (const k of FIT_KEYS) u[p + "/" + k] = typeof next[k] === "number" ? { at: next[k], by: by } : null;
+    u[p + "/_saved"] = { at: at, by: by };
+    return u;
+}

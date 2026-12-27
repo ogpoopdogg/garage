@@ -429,3 +429,14 @@ test('quick questions: admins and staff can save them, a name and question are n
   await assertFails(db.ref('garage/ai_prompts/x').set({ name: 'n', text: 't', extra: 1 }));
   await assertFails(db.ref('garage/ai_prompts/x/order').set('first'));
 });
+
+test('Will it fit? measurements (kept in oil_cleared/_fit_{vkey}): staff read them, only the admins change them', async () => {
+  const fit = { doorW: { at: 53.375, by: 'justin@ec.com' }, doorH: { at: 49.4, by: 'justin@ec.com' }, _saved: { at: 1766860000000, by: 'justin@ec.com' } };
+  for (const email of ['justin@ec.com', 'desirae@ec.com', 'Celeste@ec.com']) await assertSucceeds(as(email).ref('garage/oil_cleared/_fit_12').set(fit));
+  await assertSucceeds(admin().ref('garage/oil_cleared/_fit_12/doorW').set({ at: 54, by: 'justin@ec.com' }));
+  const sam = await staff('sam@ec.com');
+  await assertSucceeds(sam.ref('garage/oil_cleared').once('value'));
+  await assertFails(sam.ref('garage/oil_cleared/_fit_12/doorW').set({ at: 50, by: 'sam@ec.com' }));
+  await assertFails(sam.ref('garage/oil_cleared/_fit_12').remove());
+  await assertFails(as('matt@ec.com').ref('garage/oil_cleared').once('value'));
+});
