@@ -429,3 +429,22 @@ test('quick questions: admins and staff can save them, a name and question are n
   await assertFails(db.ref('garage/ai_prompts/x').set({ name: 'n', text: 't', extra: 1 }));
   await assertFails(db.ref('garage/ai_prompts/x/order').set('first'));
 });
+
+test('Will it fit? measurements: everyone in Garage reads them, only the admins change them, numbers in inches only', async () => {
+  const fit = { m: { doorW: 53.4, doorH: 49.4, wellsW: 52.5 }, at: 1, by: 'justin@ec.com' };
+  for (const email of ['justin@ec.com', 'desirae@ec.com', 'Celeste@ec.com']) await assertSucceeds(as(email).ref('garage/fit/12').set(fit));
+  await assertSucceeds(admin().ref('garage/fit/12').remove());
+  const sam = await staff('sam@ec.com');
+  await assertSucceeds(sam.ref('garage/fit').once('value'));
+  await assertFails(sam.ref('garage/fit/12').set(fit));
+  await assertFails(sam.ref('garage/fit/12/m/doorW').set(50));
+  await assertFails(as('matt@ec.com').ref('garage/fit').once('value'));
+  const db = admin();
+  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: 53 } }));
+  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: 0 }, at: 1 }));
+  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: 1201 }, at: 1 }));
+  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: '53' }, at: 1 }));
+  await assertFails(db.ref('garage/fit/12').set({ m: { color: 3 }, at: 1 }));
+  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: 53 }, at: 1, note: 'x' }));
+  await assertFails(db.ref('garage/fit/Van 12').set({ m: { doorW: 53 }, at: 1 }));
+});

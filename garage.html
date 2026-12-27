@@ -452,6 +452,36 @@
             opacity: 0; pointer-events: none; visibility: hidden; transition: opacity 0.3s var(--ease-out), visibility 0s linear 0.3s;
         }
         .modal-backdrop.show { opacity: 1; pointer-events: auto; visibility: visible; transition: opacity 0.3s var(--ease-out); }
+        /* Will it fit?: the van's openings with a lettered line on each size, the freight check, the measurements */
+        #fitModal .modal { width: min(620px, 100%); }
+        .ph-seg.fit-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 12px; }
+        #fitModal .modal > * { flex-shrink: 0; }
+        .fit-pic { position: relative; border-radius: 14px; overflow: hidden; background: #121518; box-shadow: inset 0 0 0 1px var(--line); }
+        .fit-pic svg { display: block; width: 100%; height: auto; }
+        .fit-pic text { font-family: var(--font-body); }
+        .fit-in { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 10px; }
+        .fit-in label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 0.85rem; }
+        .fit-in .input { width: 100%; min-width: 0; height: 48px; font-size: 1.2rem; font-weight: 700; }
+        .fit-res { display: grid; gap: 8px; margin-bottom: 14px; }
+        .fit-r { padding: 10px 12px; border-radius: 12px; font-weight: 700; }
+        .fit-r small { display: block; font-weight: 500; color: var(--text); opacity: 0.85; margin-top: 2px; }
+        .fit-r.ok { color: var(--green); background: rgba(53, 208, 127, 0.12); }
+        .fit-r.no { color: var(--red); background: rgba(255, 107, 94, 0.12); }
+        .fit-r.maybe { color: var(--orange); background: rgba(255, 159, 67, 0.1); }
+        .fit-rows { display: grid; gap: 2px; margin-bottom: 10px; }
+        .fit-row { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--line); }
+        .fit-row:last-child { border-bottom: 0; }
+        .fit-row .fit-l { flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.85rem; color: #111; }
+        .fit-row .fit-n { flex: 1; min-width: 0; }
+        .fit-row .fit-v { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .fit-row .fit-v.none { color: var(--dim); font-weight: 500; }
+        .fit-row .input { width: 96px; height: 40px; text-align: right; }
+        .fit-row .input.bad { box-shadow: inset 0 0 0 1px var(--red); }
+        .fit-edit { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 calc(env(safe-area-inset-bottom, 0px) + 18px); }
+        .fit-edit .btn { flex: 1 1 140px; }
+        .fit-edit select { flex: 1 1 100%; }
+        .fit-who { color: var(--dim); font-size: 0.82rem; margin: -4px 0 10px; }
+        .ph-act.wide { grid-column: 1 / -1; }
         #askModal { z-index: 95; }
         #askText { resize: none; overflow-y: auto; }
         /* Writing a problem or a fix note: the window fills the screen and the text box takes all the room left */
@@ -1008,6 +1038,35 @@
         </form>
     </div>
 
+    <!-- Will it fit?: the van's openings (Back: the photo of the back of our vans with a line on each size; Side door; Floor),
+         a freight check (length, width, height) and the measurements (admins change them). See fitCheck in garage-core.js. -->
+    <div class="modal-backdrop" id="fitModal">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="fitTitle">
+            <div class="ai-head">
+                <h2 id="fitTitle">Will it fit?</h2>
+                <button type="button" class="icon-btn ai-x" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            </div>
+            <div class="ph-seg fit-tabs" id="fitTabs">
+                <button type="button" data-fit-tab="back" aria-pressed="true">Back</button>
+                <button type="button" data-fit-tab="side" aria-pressed="false">Side door</button>
+                <button type="button" data-fit-tab="floor" aria-pressed="false">Floor</button>
+            </div>
+            <div class="fit-pic" id="fitPic"></div>
+            <div class="label" style="margin-top:14px">Check a load (inches)</div>
+            <div class="fit-in">
+                <label>Length<input class="input" id="fitL" inputmode="decimal" autocomplete="off" maxlength="20" placeholder="48"></label>
+                <label>Width<input class="input" id="fitW" inputmode="decimal" autocomplete="off" maxlength="20" placeholder="40"></label>
+                <label>Height<input class="input" id="fitH" inputmode="decimal" autocomplete="off" maxlength="20" placeholder="44"></label>
+            </div>
+            <div class="fit-res" id="fitRes"></div>
+            <div class="label">Measurements</div>
+            <p class="fit-who" id="fitWho"></p>
+            <div class="fit-rows" id="fitRows"></div>
+            <p class="modal-msg" id="fitMsg" role="alert"></p>
+            <div class="fit-edit" id="fitEdit"></div>
+        </div>
+    </div>
+
     <!-- Year, make and model of every company vehicle, in one list (Ask AI matches vans of the same make and model by them).
          An AI can read them from the VINs: Copy for AI, then paste its answer back, and it fills in the empty boxes only. -->
     <div class="modal-backdrop" id="ymmModal">
@@ -1143,7 +1202,7 @@
         // vehicles, trash and history point at garage_personal/{uid}/... while someone looks at My vehicles (see setMode)
         const G = { cats: "garage/categories", vehicles: "garage/vehicles", trash: "garage/trash", history: "garage/history", problemEdits: "garage/problem_edits",
             problemReads: "garage/problem_reads", problemSent: "garage/problem_sent", problemCleared: "garage/problem_cleared", oilCleared: "garage/oil_cleared", oilShown: "garage/oil_shown",
-            changelog: "garage/changelog", prompts: "garage/ai_prompts" }; // the Change log is the company garage only (My vehicles are private), so it never moves
+            changelog: "garage/changelog", prompts: "garage/ai_prompts", fit: "garage/fit" }; // the Change log is the company garage only (My vehicles are private), so it never moves
         // Garage lists the vehicles in RouteWatcher (GPS), the time clock's vans (Admin → Vehicles → Vehicles without GPS)
         // and the ones added here. Everything is still kept by the vehicle's name, never by a GPS unit.
         // false would leave the RouteWatcher vehicles out.
@@ -1159,6 +1218,7 @@
         // ---------- State ----------
         let user = null, role = null, serverOffset = 0, unsubs = [], shiftUnsubs = {}, histUnsub = null, histKey = null;
         let problemReads = {}, problemSent = {}, problemCleared = {}, oilCleared = {}, oilShown = {}, shownShifts = {};
+        let fits = {}; // Will it fit?: each company vehicle's measurements (garage/fit/{vkey})
         let aiPromptsRaw = null, aiPrompts = g.aiPromptList(null); // the quick questions in Ask AI (garage/ai_prompts)
         let cats = [], catsRaw = null, stored = {}, reports = {}, problemEdits = {}, oilPlans = {}, oilLast = {}, employees = {}, shiftsByEk = {}, trash = {}, history = [];
         let gpsRaw = null, vansRaw = {}, vehicles = [];
@@ -1226,6 +1286,7 @@
             trash: svgI('<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>'),
             plus: svgI('<path d="M12 5v14M5 12h14"/>'),
             down: svgI('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'),
+            ruler: svgI('<path d="M3 17 17 3l4 4L7 21Z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>'),
             clock: svgI('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
             go: '<svg class="r-go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>'
         };
@@ -1469,6 +1530,11 @@
             if (personal) return; // My vehicles: no van list, GPS units or oil checks from the time clock
             watchSeen();
             watchWhatsNew();
+            // Will it fit?'s measurements: if they can't be read (rules not published yet), the vans show as not measured
+            unsubs.push(onValue(ref(db, G.fit), s => {
+                fits = s.val() || {}; saveCopySoon();
+                if (fitKey && $("fitModal").classList.contains("show")) renderFit();
+            }, err => console.warn("Couldn't load the Will it fit? measurements (are the newest database rules published?)", err)));
             sub("vans", ref(db, P.vans), s => { vansRaw = s.val() || {}; syncVehicles(); });
             if (GPS_UNITS_ARE_VEHICLES) get(ref(db, P.gps)).then(s => { gpsRaw = s.val(); syncVehicles(); saveCopySoon(); render(); }).catch(err => toast("Couldn't load the GPS units: " + errMsg(err), true));
             sub("oilCleared", ref(db, G.oilCleared), s => { oilCleared = s.val() || {}; });
@@ -1686,7 +1752,7 @@
                 const names = {};
                 for (const [k, e] of Object.entries(employees)) if (e) names[k] = { name: displayName(e, e.email) };
                 try {
-                    localStorage.setItem(snapKey(), JSON.stringify({ email: user.email, role: role, at: Date.now(), catsRaw, stored, reports, problemEdits, problemReads, problemSent, problemCleared, oilCleared, oilShown, oilPlans, oilLast, vansRaw, gpsRaw, trash, employees: names }));
+                    localStorage.setItem(snapKey(), JSON.stringify({ email: user.email, role: role, at: Date.now(), catsRaw, stored, reports, problemEdits, problemReads, problemSent, problemCleared, oilCleared, oilShown, oilPlans, oilLast, vansRaw, gpsRaw, trash, fits, employees: names }));
                 } catch (e) { /* full or blocked: just no saved copy */ }
             }, 3000);
         }
@@ -1696,7 +1762,7 @@
             if (!c || c.email !== email || typeof c.at !== "number") return;
             catsRaw = c.catsRaw; cats = g.sortCategories(catsRaw); stored = c.stored || {}; reports = c.reports || {}; problemEdits = c.problemEdits || {}; oilPlans = c.oilPlans || {};
             problemReads = c.problemReads || {}; problemSent = c.problemSent || {}; problemCleared = c.problemCleared || {}; oilCleared = c.oilCleared || {}; oilShown = c.oilShown || {};
-            oilLast = c.oilLast || {}; vansRaw = c.vansRaw || {}; gpsRaw = c.gpsRaw || null; trash = c.trash || {}; employees = c.employees || {};
+            oilLast = c.oilLast || {}; vansRaw = c.vansRaw || {}; gpsRaw = c.gpsRaw || null; trash = c.trash || {}; employees = c.employees || {}; if (c.fits) fits = c.fits;
             savedCopyAt = c.at;
             syncVehicles();
         }
@@ -2708,7 +2774,7 @@
                 (openN ? '<span class="tag warn">' + openN + (openN === 1 ? " open problem" : " open problems") + "</span>" : '<span class="tag live">No open problems</span>') +
                 (svcDue === "overdue" ? '<span class="tag warn">Service overdue</span>' : svcDue === "soon" ? '<span class="tag soon">Service due soon</span>' : "") +
                 (v.inClock && a ? oilDueTag(v).tag : personal ? '<span class="tag own">My vehicle</span>' : v.listed ? '<span class="tag own">Added in Garage</span>' : '<span class="tag">Not in the van list</span>') + "</div></div>" +
-                '<div class="panel-actions"><button type="button" class="btn sm primary" id="askAi">Ask AI</button><button type="button" class="btn sm" id="odoBtn">Update km</button>' + (canResetInfo() ? '<button type="button" class="btn sm danger" id="resetInfo">Reset all info</button>' : "") + (canRemoveVehicle() ? '<button type="button" class="btn sm danger" id="removeVehicle">Remove vehicle</button>' : "") + "</div></div>" +
+                '<div class="panel-actions"><button type="button" class="btn sm primary" id="askAi">Ask AI</button>' + (fitOn() ? '<button type="button" class="btn sm" id="fitBtn">Will it fit?</button>' : "") + '<button type="button" class="btn sm" id="odoBtn">Update km</button>' + (canResetInfo() ? '<button type="button" class="btn sm danger" id="resetInfo">Reset all info</button>' : "") + (canRemoveVehicle() ? '<button type="button" class="btn sm danger" id="removeVehicle">Remove vehicle</button>' : "") + "</div></div>" +
                 '<div class="v-cols"><div>' +
                     ('<div class="card"><div class="card-head"><div><h3>Vehicle problems' + (openN ? ' <span class="tab-count">' + openN + "</span>" : "") + '</h3><p class="hint">' + (a ? "From drivers\' Vehicle Check, or added here. Fixed ones stay here." : "Problems with this vehicle. Fixed ones stay here.") + '</p></div><button type="button" class="btn sm primary" id="addProblem">+ Add problem</button></div>' +
                         '<div class="list">' + (probs.map(r => problemHtml(r, false)).join("") || empty("No problems reported for this vehicle.")) + "</div></div>") +
@@ -2780,6 +2846,7 @@
                     (a ? act("oil", "", PI.drop, "Oil checks", oil ? oil.next === null ? "Off" : oil.next === "shift" ? "Every shift" : oil.due ? "Due" : "Next " + esc(fmtKey(oil.next)) : "")
                         : act("oil", "", PI.drop, "Oil checks", o.oilLogDay ? "Last " + esc(fmtKey(o.oilLogDay)) : "Log that you checked")) +
                     act("#askAi", "blue", PI.spark, "Ask AI", "About this vehicle") +
+                    (fitOn() ? act("#fitBtn", "wide", PI.ruler, "Will it fit?", "Door sizes, check a load") : "") +
                 "</div>" +
                 (attn.length ? '<div class="ph-label">Needs attention</div><div class="ph-rows" style="margin-top:0">' +
                     attn.map(([sec, st, t]) => '<button type="button" class="ph-row st-' + st + '" data-sec="' + sec + '"><span class="ph-dot"></span><span class="r-text">' + esc(short(t, 90)) + "</span>" + PI.go + "</button>").join("") + "</div>" : "") +
@@ -3115,6 +3182,7 @@
             else if (e.target.closest("#addRem")) openRem(key, null);
             else if (e.target.closest("#addProblem")) addProblem(key);
             else if (e.target.closest("#askAi")) openAi(key);
+            else if (e.target.closest("#fitBtn") && fitOn()) openFit(key);
             else if (e.target.closest("#odoBtn")) updateKm(key);
             else if (e.target.closest("#removeVehicle") && canRemoveVehicle()) removeVehicle(key);
             else if (e.target.closest("#resetInfo") && canResetInfo()) resetInfo(key);
@@ -3122,6 +3190,179 @@
 
         $("vehicleView").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.id === "phKm") { e.preventDefault(); const k = currentKey(); if (k) phoneKm(k); } });
         $("vehicleView").addEventListener("input", e => { if (e.target.id === "phKm") $("phKmMsg").textContent = ""; });
+
+        // ---------- Will it fit? ----------
+        // The van's openings, a lettered line on each size (Back: the photo of the back of our vans; Side door and Floor: drawings),
+        // a check of whether a load goes in (g.fitCheck), and the measurements in inches (garage/fit/{vkey}; only the admins change them,
+        // Justin 2026-12-27). Company vehicles only.
+        const fitOn = () => fleet() && typeof g.fitCheck === "function";
+        const canEditFit = () => isBoss() && !personal;
+        const FIT_COLOR = { A: "#ffcc00", B: "#ffcc00", C: "#ffcc00", D: "#ff9f43", E: "#8ab4ff", F: "#8ab4ff", G: "#35d07f", H: "#c58bff",
+            I: "#ffcc00", J: "#ff9f43", K: "#8ab4ff", L: "#8ab4ff", M: "#35d07f", N: "#ffcc00", O: "#ffcc00", P: "#ff9f43", Q: "#8ab4ff" };
+        let fitKey = null, fitTab = "back", fitDraft = null, fitLoad = { l: "", w: "", h: "" };
+        const fitM = key => g.fitMeasures(fits[key]);
+        const fitByLetter = l => g.FIT_FIELDS.find(f => f[1] === l);
+        function openFit(key) {
+            fitKey = key; fitTab = "back"; fitDraft = null;
+            $("fitTitle").textContent = "Will it fit? · " + vName(key);
+            $("fitL").value = fitLoad.l; $("fitW").value = fitLoad.w; $("fitH").value = fitLoad.h;
+            $("fitMsg").textContent = "";
+            renderFit();
+            openModal("fitModal");
+        }
+        // A dimension line: arrows at both ends and, in the middle, the size (once it's measured) or its letter
+        function fitDim(m, l, x1, y1, x2, y2, bx, by, scale) {
+            const f = fitByLetter(l), c = FIT_COLOR[l], k = scale || 1;
+            const v = fitDraft ? g.parseInches(fitDraft[f[0]]) : m[f[0]];
+            const t = typeof v === "number" && v > 0 ? g.fmtInches(v) + "″" : l, w = (t.length > 1 ? 22 + t.length * 19 : 54) * k;
+            return '<g filter="url(#fitSh)"><line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + c + '" stroke-width="' + 7 * k + '" marker-start="url(#fitAr)" marker-end="url(#fitAr)"/>' +
+                '<rect x="' + (bx - w / 2) + '" y="' + (by - 27 * k) + '" width="' + w + '" height="' + 54 * k + '" rx="' + 27 * k + '" fill="' + c + '"/>' +
+                '<text x="' + bx + '" y="' + (by + 13 * k) + '" font-size="' + 38 * k + '" font-weight="800" text-anchor="middle" fill="#111">' + esc(t) + "</text></g>";
+        }
+        const FIT_DEFS = '<defs><marker id="fitAr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,1 L9,5 L0,9z" fill="context-stroke"/></marker>' +
+            '<filter id="fitSh"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#000" flood-opacity=".9"/></filter></defs>';
+        // The back: the photo (van-back.jpg, 1285 x 1080), the door opening traced on it, and the freight drawn to scale in the door
+        const FIT_OPEN = "M148 945 L150 450 L165 260 Q175 150 260 108 L1000 106 Q1095 140 1112 260 L1118 400 L1130 945 Z";
+        function fitBack(m, res) {
+            let box = "";
+            const K = phone() ? 1.35 : 1.1; // the sizes on the lines, readable on a phone
+            const o = res && res.back && res.back.o;
+            if (o && m.doorW && m.doorH) {
+                const sx = (1130 - 148) / m.doorW, sy = (945 - 106) / m.doorH, w = Math.min(o.wid * sx, 1285), h = Math.min(o.ht * sy, 1000);
+                const c = res.back.ok === true ? "#35d07f" : res.back.ok === false ? "#ff6b5e" : "#ff9f43";
+                box = '<rect x="' + (639 - w / 2) + '" y="' + (945 - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '" fill-opacity=".25" stroke="' + c + '" stroke-width="8"/>' +
+                    '<text x="639" y="' + (945 - h / 2 + 14) + '" font-size="44" font-weight="800" text-anchor="middle" fill="' + c + '" filter="url(#fitSh)">' + esc(g.fmtInches(o.wid) + "″ × " + g.fmtInches(o.ht) + "″") + "</text>";
+            }
+            return '<svg viewBox="0 0 1285 1080" role="img" aria-label="The back of the van with its measurements">' + FIT_DEFS +
+                '<image href="van-back.jpg" width="1285" height="1080" style="filter:brightness(.5) contrast(1.2) saturate(.45)"/>' +
+                '<path d="' + FIT_OPEN + '" fill="none" stroke="#fff" stroke-width="6" stroke-opacity=".9"/>' +
+                '<path d="M152 945 L152 715 Q160 690 220 690 L250 690 Q290 700 290 760 L290 945 M1125 945 L1125 700 Q1115 678 1050 678 L1005 678 Q962 690 962 760 L962 945" fill="none" stroke="#fff" stroke-width="5" stroke-opacity=".8" stroke-dasharray="16 10"/>' +
+                box +
+                fitDim(m, "A", 150, 905, 1128, 905, 640, 905, K) + fitDim(m, "B", 262, 150, 1000, 150, 630, 150, K) + fitDim(m, "C", 1180, 945, 1180, 106, 1180, 520, K) +
+                fitDim(m, "D", 95, 945, 95, 420, 95, 640, K) + fitDim(m, "E", 290, 800, 962, 800, 630, 800, K) + fitDim(m, "F", 215, 945, 215, 695, 215, 780, K) +
+                fitDim(m, "G", 215, 560, 1080, 560, 630, 560, K) + fitDim(m, "H", 640, 960, 640, 1075, 760, 1030, K) + "</svg>";
+        }
+        // The side door, drawn (no photo of the side yet): front on the left, back on the right
+        function fitSide(m) {
+            const ln = "#d5dade", K = phone() ? 1.15 : 1;
+            return '<svg viewBox="0 0 1000 560" role="img" aria-label="The side door with its measurements">' + FIT_DEFS +
+                '<path d="M60 430 L60 330 Q62 280 110 262 L215 236 Q250 130 300 104 Q320 92 360 92 L930 92 Q955 92 958 120 L962 430 Z" fill="#1c2024" stroke="' + ln + '" stroke-opacity=".6" stroke-width="5"/>' +
+                '<path d="M240 236 L292 120 Q300 108 318 108 L360 108 L360 236 Z" fill="#2a3036" stroke="' + ln + '" stroke-opacity=".4" stroke-width="3"/>' +
+                '<path d="M405 430 L405 150 Q405 112 443 112 L627 112 Q665 112 665 150 L665 430 Z" fill="#0b0d0f" stroke="' + ln + '" stroke-width="8"/>' +
+                '<line x1="535" y1="112" x2="535" y2="430" stroke="' + ln + '" stroke-opacity=".25" stroke-width="3" stroke-dasharray="12 9"/>' +
+                '<line x1="360" y1="430" x2="962" y2="430" stroke="' + ln + '" stroke-width="6"/>' +
+                '<circle cx="200" cy="455" r="62" fill="#0c0e10" stroke="' + ln + '" stroke-opacity=".6" stroke-width="5"/><circle cx="800" cy="455" r="62" fill="#0c0e10" stroke="' + ln + '" stroke-opacity=".6" stroke-width="5"/>' +
+                '<path d="M720 430 Q725 370 800 365 Q875 370 880 430" fill="none" stroke="' + ln + '" stroke-opacity=".7" stroke-width="5" stroke-dasharray="14 9"/>' +
+                '<text x="70" y="60" fill="#9aa1a9" font-size="30">← front</text><text x="960" y="60" fill="#9aa1a9" font-size="30" text-anchor="end">back →</text>' +
+                fitDim(m, "N", 405, 480, 665, 480, 535, 480, K) + fitDim(m, "O", 370, 430, 370, 112, 370, 270, K) + fitDim(m, "P", 705, 430, 705, 150, 705, 300, K) +
+                fitDim(m, "Q", 665, 180, 962, 180, 815, 180, K) + "</svg>";
+        }
+        // The floor: inside from the side (lengths and height), then from above (widths)
+        function fitFloor(m) {
+            const ln = "#d5dade", k = phone() ? 0.95 : 0.8;
+            return '<svg viewBox="0 0 1000 1000" role="img" aria-label="The inside of the van from the side and from above, with its measurements">' + FIT_DEFS +
+                '<text x="40" y="50" fill="#9aa1a9" font-size="30">From the side</text><text x="960" y="50" fill="#9aa1a9" font-size="30" text-anchor="end">back doors →</text>' +
+                '<path d="M60 420 L60 110 Q60 80 90 80 L920 80 Q950 80 950 110 L950 420 Z" fill="#16191c" stroke="' + ln + '" stroke-width="5"/>' +
+                '<path d="M110 420 L110 200 L230 200 L230 420" fill="none" stroke="' + ln + '" stroke-opacity=".45" stroke-width="4" stroke-dasharray="14 10"/><text x="170" y="320" fill="#9aa1a9" font-size="28" text-anchor="middle">seats</text>' +
+                '<path d="M700 420 L700 365 Q765 335 830 365 L830 420 Z" fill="#2a2f34" stroke="' + ln + '" stroke-width="4"/>' +
+                fitDim(m, "I", 230, 470, 950, 470, 590, 470, k) + fitDim(m, "J", 830, 300, 950, 300, 890, 250, k) + fitDim(m, "K", 700, 300, 830, 300, 765, 250, k) + fitDim(m, "L", 480, 420, 480, 80, 480, 250, k) +
+                '<text x="40" y="570" fill="#9aa1a9" font-size="30">From above</text>' +
+                '<rect x="60" y="600" width="170" height="340" fill="none" stroke="' + ln + '" stroke-opacity=".45" stroke-width="4" stroke-dasharray="14 10"/><text x="145" y="780" fill="#9aa1a9" font-size="28" text-anchor="middle">seats</text>' +
+                '<rect x="230" y="600" width="720" height="340" fill="#16191c" stroke="' + ln + '" stroke-width="5"/>' +
+                '<rect x="700" y="600" width="130" height="45" fill="#2a2f34" stroke="' + ln + '" stroke-width="4"/><rect x="700" y="895" width="130" height="45" fill="#2a2f34" stroke="' + ln + '" stroke-width="4"/>' +
+                fitDim(m, "E", 765, 645, 765, 895, 765, 770, k) + fitDim(m, "M", 470, 600, 470, 940, 470, 770, k) + "</svg>";
+        }
+        const fitIn = n => g.fmtInches(n) + " in";
+        function fitResHtml(res, which, door) {
+            const r = res[which];
+            if (r.ok === null) return '<div class="fit-r maybe">' + esc(door) + ": can't tell yet<small>Measure " + esc(r.need.join(", ")) + " first.</small></div>";
+            if (r.ok === false) return '<div class="fit-r no">✗ Doesn\u2019t fit through the ' + esc(door.toLowerCase()) + "<small>" + esc(r.why.join(". ")) + ".</small></div>";
+            const o = r.o, notes = [];
+            if (typeof r.spare === "number") notes.push(r.spare < 0.125 ? "Only just: less than 1/8 in to spare." : fitIn(r.spare) + " to spare at the tightest spot.");
+            if (!r.asIs) notes.push("Turn it: " + g.fmtInches(o.wid) + " wide, " + g.fmtInches(o.ht) + " tall, " + g.fmtInches(o.len) + " long into the van." +
+                (r.was && r.was.why && r.was.why.length ? " The way you typed it: " + r.was.why[0].toLowerCase() + "." : ""));
+            if (r.place) notes.push("It's wider than between the wheel wells, so it sits " + r.place + ".");
+            if (r.tilted) notes.push("Only tilted up, from the floor at the back doors toward the ceiling at the front.");
+            return '<div class="fit-r ok">✓ Fits through the ' + esc(door.toLowerCase()) + "<small>" + esc(notes.join(" ")) + "</small></div>";
+        }
+        function fitResult() {
+            const d = { l: g.parseInches($("fitL").value), w: g.parseInches($("fitW").value), h: g.parseInches($("fitH").value) };
+            const typed = [d.l, d.w, d.h].filter(x => x !== null);
+            if (!typed.length) return { res: null, html: "" };
+            if ([d.l, d.w, d.h].some(x => Number.isNaN(x) || x < 0)) return { res: null, html: '<div class="fit-r maybe">Type sizes like 48, 47 1/2 or 4\' 2"</div>' };
+            if (typed.length < 3) return { res: null, html: "" };
+            const res = g.fitCheck(fitM(fitKey), d);
+            return res ? { res, html: fitResHtml(res, "back", "Back doors") + fitResHtml(res, "side", "Side door") } : { res: null, html: "" };
+        }
+        function renderFit() {
+            if (!fitKey) return;
+            const m = fitM(fitKey), raw = fits[fitKey] || {}, edit = !!fitDraft && canEditFit();
+            if (!canEditFit()) fitDraft = null;
+            $("fitTabs").querySelectorAll("[data-fit-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.fitTab === fitTab)));
+            const fr = fitResult();
+            setHtml($("fitPic"), fitTab === "side" ? fitSide(m) : fitTab === "floor" ? fitFloor(m) : fitBack(m, fr.res));
+            setHtml($("fitRes"), fr.html);
+            $("fitWho").textContent = typeof raw.at === "number" ? "Last changed by " + who(raw.by || "") + " · " + ago(raw.at) : Object.keys(m).length ? "" : "Not measured yet." + (canEditFit() ? " Tap Change measurements." : " An admin types them in.");
+            const rows = g.FIT_FIELDS.filter(f => f[3] === fitTab);
+            setHtml($("fitRows"), rows.map(([k, l, name]) => '<div class="fit-row"><span class="fit-l" style="background:' + FIT_COLOR[l] + '">' + l + '</span><span class="fit-n">' + esc(name) + "</span>" +
+                (edit ? '<input class="input" data-fit-in="' + k + '" inputmode="decimal" autocomplete="off" maxlength="20" placeholder="in" aria-label="' + esc(l + ": " + name + ", inches") + '" value="' + esc(fitDraft[k] || "") + '">'
+                    : typeof m[k] === "number" ? '<span class="fit-v">' + esc(fitIn(m[k])) + "</span>" : '<span class="fit-v none">Not measured</span>') + "</div>").join(""));
+            const others = vehicles.filter(v => v.key !== fitKey && Object.keys(fitM(v.key)).length);
+            setHtml($("fitEdit"), !canEditFit() ? "" : edit
+                ? (others.length ? '<select class="input" id="fitCopy" aria-label="Copy the measurements of another van"><option value="">Copy from another van…</option>' + others.map(v => '<option value="' + esc(v.key) + '">' + esc(v.name) + "</option>").join("") + "</select>" : "") +
+                    '<button type="button" class="btn ghost" id="fitCancel">Cancel</button><button type="button" class="btn primary" id="fitSave">Save</button>'
+                : '<button type="button" class="btn" id="fitChange">Change measurements</button>');
+        }
+        const fitDraftFrom = m => Object.fromEntries(g.FIT_KEYS.map(k => [k, typeof m[k] === "number" ? g.fmtInches(m[k]) : ""]));
+        async function saveFit() {
+            const key = fitKey, next = {}, bad = [];
+            for (const [k, l] of g.FIT_FIELDS) {
+                const n = g.parseInches(fitDraft[k]);
+                if (n === null) continue;
+                if (Number.isNaN(n) || n <= 0 || n > g.FIT_MAX) bad.push(l); else next[k] = Math.round(n * 1000) / 1000;
+            }
+            if (bad.length) { $("fitMsg").textContent = "Check " + bad.join(", ") + ": type inches, like 53, 53 1/2 or 4' 5\"."; return; }
+            const old = fitM(key), changed = g.FIT_FIELDS.filter(([k]) => old[k] !== next[k]);
+            if (!changed.length) { fitDraft = null; renderFit(); return; }
+            const text = "Changed Will it fit? measurements: " + changed.map(([k, l]) => l + " " + (k in next ? fitIn(next[k]) : "erased")).join(", ");
+            $("fitSave").disabled = true;
+            try {
+                await write({ [G.fit + "/" + key]: Object.keys(next).length ? { m: next, at: serverTimestamp(), by: by() } : null }, { vkey: key, text: short(text, 280) });
+                fitDraft = null; $("fitMsg").textContent = ""; toast("Measurements saved");
+            } catch (err) {
+                $("fitMsg").textContent = /permission/i.test(String(err && (err.code + " " + err.message))) ? "Not saved: the newest database rules aren't published yet." : "Not saved. " + errMsg(err);
+            }
+            renderFit();
+        }
+        $("fitModal").addEventListener("click", e => {
+            const t = e.target.closest("[data-fit-tab]");
+            if (t) { fitTab = t.dataset.fitTab; renderFit(); return; }
+            if (!canEditFit()) return;
+            if (e.target.closest("#fitChange")) { fitDraft = fitDraftFrom(fitM(fitKey)); $("fitMsg").textContent = ""; renderFit(); const f = $("fitRows").querySelector("input"); if (f && !phone()) f.focus(); }
+            else if (e.target.closest("#fitCancel")) { fitDraft = null; $("fitMsg").textContent = ""; renderFit(); }
+            else if (e.target.closest("#fitSave")) saveFit();
+        });
+        $("fitModal").addEventListener("input", e => {
+            if (e.target.dataset.fitIn && fitDraft) {
+                fitDraft[e.target.dataset.fitIn] = e.target.value;
+                const n = g.parseInches(e.target.value);
+                e.target.classList.toggle("bad", n !== null && (Number.isNaN(n) || n <= 0 || n > g.FIT_MAX));
+                setHtml($("fitPic"), fitTab === "side" ? fitSide(fitM(fitKey)) : fitTab === "floor" ? fitFloor(fitM(fitKey)) : fitBack(fitM(fitKey), fitResult().res));
+                return;
+            }
+            if (["fitL", "fitW", "fitH"].includes(e.target.id)) {
+                fitLoad = { l: $("fitL").value, w: $("fitW").value, h: $("fitH").value };
+                const fr = fitResult();
+                setHtml($("fitRes"), fr.html);
+                if (fitTab === "back") setHtml($("fitPic"), fitBack(fitM(fitKey), fr.res));
+            }
+        });
+        $("fitModal").addEventListener("change", e => {
+            if (e.target.id !== "fitCopy" || !e.target.value || !fitDraft) return;
+            fitDraft = fitDraftFrom(fitM(e.target.value));
+            toast("Copied from " + vName(e.target.value) + ". Check them, then Save.");
+            renderFit();
+        });
 
         // ---------- Ask AI ----------
         // The question and the checked parts of the vehicle's records are copied, then the AI opens in a new tab (on a
