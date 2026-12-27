@@ -20,8 +20,6 @@
 //       service/{id}                               { day: "YYYY-MM-DD", what, km, cost, note, added, addedBy, at, by }
 //       reminders/{id}                             { what, dueKm, dueDay, everyKm, everyMonths, note, added, addedBy, at, by }
 //       odo                                        { km, day, at, by }  the last km reading someone entered
-//   garage/fit/{vkey}                            { m: { doorW, doorH, ... (FIT_KEYS): inches }, at, by }  Will it fit?: the van's
-//                                                cargo opening sizes; only the admins change them (see fitCheck)
 //   garage/trash/{id}                            { at, by, kind, vkey, vname, id, data }  deleted things, kept 30 days
 //   garage/history/{vkey}/{id}                   { at, by, text }  what changed on each vehicle ("_all": all vehicles)
 //   garage/changelog/{id}                        { at, by, cat, vkey, vname, text, before, after }  every change anyone makes
@@ -1126,8 +1124,13 @@ export function changeCounts(list) {
 }
 
 // ---------- Will it fit? ----------
-// Each company vehicle's cargo opening sizes, in inches, typed in by an admin (garage/fit/{vkey}: { m: { key: inches }, at, by }),
-// and a check of whether a piece of freight (length, width, height) goes in through the back doors or the side door.
+// Each company vehicle's cargo opening sizes, in inches, typed in by an admin, and a check of whether a piece of freight
+// (length, width, height) goes in through the back doors or the side door.
+// Saved with no new database rules (Justin, 2026-12-27): in garage/oil_cleared, whose rules already let only the admins
+// write, and whose entries are { at: number, by: text }:
+//   garage/oil_cleared/_fit_{vkey}/{key}     { at: inches, by }   one per measurement (key: FIT_KEYS)
+//   garage/oil_cleared/_fit_{vkey}/_saved    { at: time, by }     when they were last changed, and who by
+// An employee key always has an @ in it, so "_fit_..." is never a real employee's cleared oil checks.
 // The letters are the ones on the drawings; the keys are what's saved (they never change, the letters could).
 export const FIT_FIELDS = [
     // [key, letter, name, which drawing it's on: back (the back doors), floor (inside), side (the side door)]
@@ -1150,7 +1153,8 @@ export const FIT_FIELDS = [
     ["sideToBack", "Q", "Side door to the back doors (inside)", "side"]
 ];
 export const FIT_KEYS = FIT_FIELDS.map(f => f[0]);
-export const FIT_MAX = 1200; // inches (100 ft); database.rules.json checks the same number
+export const FIT_MAX = 1200; // inches (100 ft)
+export const FIT_PREFIX = "_fit_";
 const fitLetter = k => (FIT_FIELDS.find(f => f[0] === k) || [])[1] || "";
 
 // "47 1/4", "47.25", "47-1/4", "3/4", "4' 2\"", "4 ft 2 in", "12'" -> inches (a number); "" -> null; anything else -> NaN
@@ -1287,4 +1291,25 @@ export function fitCheck(m, dims) {
         back: best(one(false)),
         side: m.sideW || m.sideH ? best(one(true)) : { ok: null, o: given, asIs: true, spare: null, tilted: false, place: "", why: [], need: ["N", "O"] }
     };
+}
+
+// Every vehicle's saved measurements from garage/oil_cleared: { vkey: { m: { key: inches }, at, by } }
+export function fitStored(cleared) {
+    const out = {};
+    for (const [ek, recs] of Object.entries(cleared || {})) {
+        if (!ek.startsWith(FIT_PREFIX) || !recs) continue;
+        const m = {};
+        for (const k of FIT_KEYS) if (recs[k] && typeof recs[k].at === "number") m[k] = recs[k].at;
+        const saved = recs._saved || {};
+        out[ek.slice(FIT_PREFIX.length)] = { m: m, at: typeof saved.at === "number" ? saved.at : null, by: saved.by || "" };
+    }
+    return out;
+}
+// The writes that save a vehicle's measurements (next: { key: inches }, only the ones filled in); none filled in: erases them
+export function fitWrites(base, vkey, next, by, at) {
+    const p = base + "/" + FIT_PREFIX + vkey, u = {};
+    if (!Object.keys(next || {}).length) { u[p] = null; return u; }
+    for (const k of FIT_KEYS) u[p + "/" + k] = typeof next[k] === "number" ? { at: next[k], by: by } : null;
+    u[p + "/_saved"] = { at: at, by: by };
+    return u;
 }

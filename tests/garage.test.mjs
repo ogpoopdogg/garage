@@ -634,7 +634,7 @@ test('trashGroups joins items trashed together by Reset all info', () => {
 });
 
 // ---------- Will it fit? ----------
-import { parseInches, fmtInches, fitMeasures, fitDoorWidthAt, fitSideWidthAt, fitCheck, FIT_FIELDS, FIT_KEYS, FIT_MAX } from '../garage-core.js';
+import { parseInches, fmtInches, fitMeasures, fitDoorWidthAt, fitSideWidthAt, fitCheck, fitStored, fitWrites, FIT_FIELDS, FIT_KEYS, FIT_MAX } from '../garage-core.js';
 
 test('Will it fit: inches typed any usual way', () => {
   for (const [t, n] of [['47 1/4', 47.25], ['47.25', 47.25], ['47-1/4', 47.25], ['3/4', 0.75], ['47 in', 47], ['47"', 47], ["4' 2\"", 50], ['4 ft 2 in', 50], ["12'", 144], ['  52  ', 52]]) assert.strictEqual(parseInches(t), n, t);
@@ -687,4 +687,15 @@ test('Will it fit: fits, fits turned, too wide where the door narrows, beside th
   assert.strictEqual(r.back.ok, null); assert.deepStrictEqual(r.back.need.sort(), ['C', 'E', 'I']);
   assert.deepStrictEqual(r.side.need, ['N', 'O']);
   assert.strictEqual(fitCheck(VAN, { l: 0, w: 1, h: 1 }), null);
+});
+
+test('Will it fit: kept with the cleared oil checks (no new rules), read back per vehicle', () => {
+  const u = fitWrites('garage/oil_cleared', '12', { doorW: 53.375, doorH: 49.4 }, 'justin@ec.com', 5);
+  assert.deepStrictEqual(u['garage/oil_cleared/_fit_12/doorW'], { at: 53.375, by: 'justin@ec.com' });
+  assert.strictEqual(u['garage/oil_cleared/_fit_12/wellsW'], null);
+  assert.deepStrictEqual(u['garage/oil_cleared/_fit_12/_saved'], { at: 5, by: 'justin@ec.com' });
+  assert.deepStrictEqual(fitWrites('garage/oil_cleared', '12', {}, 'j', 5), { 'garage/oil_cleared/_fit_12': null });
+  const cleared = { 'sam@ec,com': { s1: { at: 1, by: 'j' } }, _fit_12: { doorW: { at: 53.375, by: 'j' }, doorH: { at: 49.4, by: 'j' }, _saved: { at: 5, by: 'j' } } };
+  assert.deepStrictEqual(fitStored(cleared), { 12: { m: { doorW: 53.375, doorH: 49.4 }, at: 5, by: 'j' } });
+  assert.deepStrictEqual(fitMeasures(fitStored(cleared)['12']), { doorW: 53.375, doorH: 49.4 });
 });

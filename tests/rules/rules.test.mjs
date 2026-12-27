@@ -430,21 +430,13 @@ test('quick questions: admins and staff can save them, a name and question are n
   await assertFails(db.ref('garage/ai_prompts/x/order').set('first'));
 });
 
-test('Will it fit? measurements: everyone in Garage reads them, only the admins change them, numbers in inches only', async () => {
-  const fit = { m: { doorW: 53.4, doorH: 49.4, wellsW: 52.5 }, at: 1, by: 'justin@ec.com' };
-  for (const email of ['justin@ec.com', 'desirae@ec.com', 'Celeste@ec.com']) await assertSucceeds(as(email).ref('garage/fit/12').set(fit));
-  await assertSucceeds(admin().ref('garage/fit/12').remove());
+test('Will it fit? measurements (kept in oil_cleared/_fit_{vkey}): staff read them, only the admins change them', async () => {
+  const fit = { doorW: { at: 53.375, by: 'justin@ec.com' }, doorH: { at: 49.4, by: 'justin@ec.com' }, _saved: { at: 1766860000000, by: 'justin@ec.com' } };
+  for (const email of ['justin@ec.com', 'desirae@ec.com', 'Celeste@ec.com']) await assertSucceeds(as(email).ref('garage/oil_cleared/_fit_12').set(fit));
+  await assertSucceeds(admin().ref('garage/oil_cleared/_fit_12/doorW').set({ at: 54, by: 'justin@ec.com' }));
   const sam = await staff('sam@ec.com');
-  await assertSucceeds(sam.ref('garage/fit').once('value'));
-  await assertFails(sam.ref('garage/fit/12').set(fit));
-  await assertFails(sam.ref('garage/fit/12/m/doorW').set(50));
-  await assertFails(as('matt@ec.com').ref('garage/fit').once('value'));
-  const db = admin();
-  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: 53 } }));
-  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: 0 }, at: 1 }));
-  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: 1201 }, at: 1 }));
-  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: '53' }, at: 1 }));
-  await assertFails(db.ref('garage/fit/12').set({ m: { color: 3 }, at: 1 }));
-  await assertFails(db.ref('garage/fit/12').set({ m: { doorW: 53 }, at: 1, note: 'x' }));
-  await assertFails(db.ref('garage/fit/Van 12').set({ m: { doorW: 53 }, at: 1 }));
+  await assertSucceeds(sam.ref('garage/oil_cleared').once('value'));
+  await assertFails(sam.ref('garage/oil_cleared/_fit_12/doorW').set({ at: 50, by: 'sam@ec.com' }));
+  await assertFails(sam.ref('garage/oil_cleared/_fit_12').remove());
+  await assertFails(as('matt@ec.com').ref('garage/oil_cleared').once('value'));
 });

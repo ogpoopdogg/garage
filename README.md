@@ -89,7 +89,7 @@ the days the oil was checked (no schedule; each log is a service entry named *Oi
   width and height to see if it goes in through the back doors or the side door (the back door narrows near
   the top; it tries the load turned too, beside the wheel wells, or tilted when it's longer than the floor).
   Everyone sees them; only the admins change them (**Change measurements**, or copy them from another van).
-  Saved in `garage/fit/{vkey}`.
+  Saved in `garage/oil_cleared/_fit_{vkey}` (its rules already let only the admins change it, so no new rules).
 - **Year, make and model** (Quick questions page, or **Fill them in** in Ask AI): one list of every
   company vehicle to fill them in. **Copy for AI** copies a question asking an AI to read them from
   the saved VINs; pasting its answer back fills in the empty boxes only (outlined), and those are saved

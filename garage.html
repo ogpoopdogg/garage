@@ -1202,7 +1202,7 @@
         // vehicles, trash and history point at garage_personal/{uid}/... while someone looks at My vehicles (see setMode)
         const G = { cats: "garage/categories", vehicles: "garage/vehicles", trash: "garage/trash", history: "garage/history", problemEdits: "garage/problem_edits",
             problemReads: "garage/problem_reads", problemSent: "garage/problem_sent", problemCleared: "garage/problem_cleared", oilCleared: "garage/oil_cleared", oilShown: "garage/oil_shown",
-            changelog: "garage/changelog", prompts: "garage/ai_prompts", fit: "garage/fit" }; // the Change log is the company garage only (My vehicles are private), so it never moves
+            changelog: "garage/changelog", prompts: "garage/ai_prompts" }; // the Change log is the company garage only (My vehicles are private), so it never moves
         // Garage lists the vehicles in RouteWatcher (GPS), the time clock's vans (Admin → Vehicles → Vehicles without GPS)
         // and the ones added here. Everything is still kept by the vehicle's name, never by a GPS unit.
         // false would leave the RouteWatcher vehicles out.
@@ -1218,7 +1218,7 @@
         // ---------- State ----------
         let user = null, role = null, serverOffset = 0, unsubs = [], shiftUnsubs = {}, histUnsub = null, histKey = null;
         let problemReads = {}, problemSent = {}, problemCleared = {}, oilCleared = {}, oilShown = {}, shownShifts = {};
-        let fits = {}; // Will it fit?: each company vehicle's measurements (garage/fit/{vkey})
+        let fits = {}; // Will it fit?: each company vehicle's measurements, { vkey: { m, at, by } } (g.fitStored)
         let aiPromptsRaw = null, aiPrompts = g.aiPromptList(null); // the quick questions in Ask AI (garage/ai_prompts)
         let cats = [], catsRaw = null, stored = {}, reports = {}, problemEdits = {}, oilPlans = {}, oilLast = {}, employees = {}, shiftsByEk = {}, trash = {}, history = [];
         let gpsRaw = null, vansRaw = {}, vehicles = [];
@@ -1530,14 +1530,14 @@
             if (personal) return; // My vehicles: no van list, GPS units or oil checks from the time clock
             watchSeen();
             watchWhatsNew();
-            // Will it fit?'s measurements: if they can't be read (rules not published yet), the vans show as not measured
-            unsubs.push(onValue(ref(db, G.fit), s => {
-                fits = s.val() || {}; saveCopySoon();
-                if (fitKey && $("fitModal").classList.contains("show")) renderFit();
-            }, err => console.warn("Couldn't load the Will it fit? measurements (are the newest database rules published?)", err)));
             sub("vans", ref(db, P.vans), s => { vansRaw = s.val() || {}; syncVehicles(); });
             if (GPS_UNITS_ARE_VEHICLES) get(ref(db, P.gps)).then(s => { gpsRaw = s.val(); syncVehicles(); saveCopySoon(); render(); }).catch(err => toast("Couldn't load the GPS units: " + errMsg(err), true));
-            sub("oilCleared", ref(db, G.oilCleared), s => { oilCleared = s.val() || {}; });
+            // Will it fit?'s measurements are kept with the cleared oil checks (see fitStored in garage-core.js)
+            sub("oilCleared", ref(db, G.oilCleared), s => {
+                oilCleared = s.val() || {};
+                if (typeof g.fitStored === "function") fits = g.fitStored(oilCleared);
+                if (fitKey && $("fitModal").classList.contains("show")) renderFit();
+            });
             sub("oilShown", ref(db, G.oilShown), s => { oilShown = s.val() || {}; syncShown(); });
             sub("oilPlan", ref(db, P.oilPlan), s => { oilPlans = s.val() || {}; });
             sub("oilLast", ref(db, P.oilLast), s => { oilLast = s.val() || {}; });
@@ -1752,7 +1752,7 @@
                 const names = {};
                 for (const [k, e] of Object.entries(employees)) if (e) names[k] = { name: displayName(e, e.email) };
                 try {
-                    localStorage.setItem(snapKey(), JSON.stringify({ email: user.email, role: role, at: Date.now(), catsRaw, stored, reports, problemEdits, problemReads, problemSent, problemCleared, oilCleared, oilShown, oilPlans, oilLast, vansRaw, gpsRaw, trash, fits, employees: names }));
+                    localStorage.setItem(snapKey(), JSON.stringify({ email: user.email, role: role, at: Date.now(), catsRaw, stored, reports, problemEdits, problemReads, problemSent, problemCleared, oilCleared, oilShown, oilPlans, oilLast, vansRaw, gpsRaw, trash, employees: names }));
                 } catch (e) { /* full or blocked: just no saved copy */ }
             }, 3000);
         }
@@ -1762,7 +1762,7 @@
             if (!c || c.email !== email || typeof c.at !== "number") return;
             catsRaw = c.catsRaw; cats = g.sortCategories(catsRaw); stored = c.stored || {}; reports = c.reports || {}; problemEdits = c.problemEdits || {}; oilPlans = c.oilPlans || {};
             problemReads = c.problemReads || {}; problemSent = c.problemSent || {}; problemCleared = c.problemCleared || {}; oilCleared = c.oilCleared || {}; oilShown = c.oilShown || {};
-            oilLast = c.oilLast || {}; vansRaw = c.vansRaw || {}; gpsRaw = c.gpsRaw || null; trash = c.trash || {}; employees = c.employees || {}; if (c.fits) fits = c.fits;
+            oilLast = c.oilLast || {}; vansRaw = c.vansRaw || {}; gpsRaw = c.gpsRaw || null; trash = c.trash || {}; employees = c.employees || {}; if (typeof g.fitStored === "function") fits = g.fitStored(oilCleared);
             savedCopyAt = c.at;
             syncVehicles();
         }
@@ -3193,8 +3193,8 @@
 
         // ---------- Will it fit? ----------
         // The van's openings, a lettered line on each size (Back: the photo of the back of our vans; Side door and Floor: drawings),
-        // a check of whether a load goes in (g.fitCheck), and the measurements in inches (garage/fit/{vkey}; only the admins change them,
-        // Justin 2026-12-27). Company vehicles only.
+        // a check of whether a load goes in (g.fitCheck), and the measurements in inches (kept with the cleared oil checks, whose rules
+        // already let only the admins change them: Justin 2026-12-27 wanted no new rules; see fitStored). Company vehicles only.
         const fitOn = () => fleet() && typeof g.fitCheck === "function";
         const canEditFit = () => isBoss() && !personal;
         const FIT_COLOR = { A: "#ffcc00", B: "#ffcc00", C: "#ffcc00", D: "#ff9f43", E: "#8ab4ff", F: "#8ab4ff", G: "#35d07f", H: "#c58bff",
@@ -3327,10 +3327,10 @@
             const text = "Changed Will it fit? measurements: " + changed.map(([k, l]) => l + " " + (k in next ? fitIn(next[k]) : "erased")).join(", ");
             $("fitSave").disabled = true;
             try {
-                await write({ [G.fit + "/" + key]: Object.keys(next).length ? { m: next, at: serverTimestamp(), by: by() } : null }, { vkey: key, text: short(text, 280) });
+                await write(g.fitWrites(G.oilCleared, key, next, by(), serverTimestamp()), { vkey: key, text: short(text, 280) });
                 fitDraft = null; $("fitMsg").textContent = ""; toast("Measurements saved");
             } catch (err) {
-                $("fitMsg").textContent = /permission/i.test(String(err && (err.code + " " + err.message))) ? "Not saved: the newest database rules aren't published yet." : "Not saved. " + errMsg(err);
+                $("fitMsg").textContent = /permission/i.test(String(err && (err.code + " " + err.message))) ? "Not saved: only the admins can change the measurements." : "Not saved. " + errMsg(err);
             }
             renderFit();
         }
