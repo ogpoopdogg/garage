@@ -1136,12 +1136,14 @@ export const FIT_FIELDS = [
     // [key, letter, name, which drawing it's on: back (the back doors), floor (inside), side (the side door)]
     ["doorW", "A", "Door width at the floor", "back"],
     ["doorTopW", "B", "Door width at the top", "back"],
-    ["doorH", "C", "Door height (floor to top)", "back"],
+    ["doorH", "C", "Floor to the very top (beside the latch)", "back"],
     ["narrowAt", "D", "Height where the sides start to narrow", "back"],
     ["wellsW", "E", "Between the wheel wells", "back"],
     ["wellH", "F", "Wheel well height", "back"],
     ["insideW", "G", "Inside width above the wheel wells", "back"],
     ["floorH", "H", "Floor height from the ground", "back"],
+    ["latchH", "S", "Floor to the bottom of the latch (middle)", "back"],
+    ["latchW", "T", "Latch width", "back"],
     ["floorLen", "I", "Floor length (back doors to seats)", "floor"],
     ["doorToWell", "J", "Back doors to the wheel wells", "floor"],
     ["wellLen", "K", "Wheel well length", "floor"],
@@ -1256,13 +1258,20 @@ function fitDoor(m, o, widthAt, hKey, wKey) {
     if (w === null) return { ok: null, why: [], need: [fitLetter(wKey), fitLetter(hKey)].filter((l, i) => !m[[wKey, hKey][i]]) };
     if (o.ht > H) return { ok: false, why: ["Too tall for the door by " + fmtInches(o.ht - H) + " in (" + fitLetter(hKey) + ")"], need: [] };
     if (o.wid > w) return { ok: false, why: ["Too wide for the door by " + fmtInches(o.wid - w) + " in" + (w < m[wKey] ? (hKey === "doorH" ? ", where it narrows near the top" : ", at its round top corners") : " (" + fitLetter(wKey) + ")")], need: [] };
-    return { ok: true, spare: Math.min(H - o.ht, w - o.wid), why: [], need: [] };
+    if (hKey === "doorH" && m.latchH && m.latchH < H && o.ht > m.latchH) {
+        // Taller than the bottom of the latch (S, in the middle at the top): it has to go in beside the latch, on one side
+        if (!m.latchW) return { ok: null, why: [], need: ["T"] };
+        const room = (w - m.latchW) / 2;
+        if (o.wid > room) return { ok: false, why: ["Too tall to go under the latch by " + fmtInches(o.ht - m.latchH) + " in (S), and too wide to go beside it by " + fmtInches(o.wid - Math.max(room, 0)) + " in"], need: [] };
+        return { ok: true, spare: Math.min(H - o.ht, room - o.wid), latch: true, why: [], need: [] };
+    }
+    return { ok: true, spare: Math.min(hKey === "doorH" && m.latchH && m.latchH < H ? m.latchH - o.ht : H - o.ht, w - o.wid), why: [], need: [] };
 }
 // Does a piece of freight fit? dims = { l, w, h } in inches (l: its length, going into the van; w: across; h: up).
 // Returns null for a missing size, or { back, side }, each:
 //   { ok: true | false | null (some measurements aren't saved yet: need lists their letters),
 //     o: { len, wid, ht } the way it goes in, door: how wide it is where it goes through the door, asIs: it goes in the way it was typed (false: turned),
-//     spare: inches to spare at the tightest place, tilted: only tilted up, place: where on the floor (beside the wells),
+//     latch: it's taller than the latch (S) so it goes in beside it, spare: inches to spare at the tightest place, tilted: only tilted up, place: where on the floor (beside the wells),
 //     why: [what's in the way], need: [letters], was: the result the way it was typed when it had to be turned }
 export function fitCheck(m, dims) {
     m = m || {};
@@ -1279,13 +1288,13 @@ export function fitCheck(m, dims) {
         const ins = fitInside(m, o);
         const ok = door.ok === false || ins.ok === false ? false : door.ok === null || ins.ok === null ? null : true;
         const spare = [door.spare, ins.spare].filter(x => typeof x === "number");
-        return { ok, o, door: door.across || o.wid, spare: spare.length ? Math.min(...spare) : null, tilted: ins.tilted, place: ins.place, why: door.why.concat(ins.why), need: Array.from(new Set(door.need.concat(ins.need))) };
+        return { ok, o, door: door.across || o.wid, latch: !!door.latch, spare: spare.length ? Math.min(...spare) : null, tilted: ins.tilted, place: ins.place, why: door.why.concat(ins.why), need: Array.from(new Set(door.need.concat(ins.need))) };
     };
     const best = fn => {
         const asIs = fn(given);
-        if (asIs.ok === true && !asIs.tilted && !asIs.place) return Object.assign(asIs, { asIs: true });
-        // Flat on the floor between the wheel wells first, then beside them, then tilted; the most room to spare
-        const rank = r => (r.tilted ? 2 : 0) + (r.place ? 1 : 0);
+        if (asIs.ok === true && !asIs.tilted && !asIs.place && !asIs.latch) return Object.assign(asIs, { asIs: true });
+        // Flat on the floor between the wheel wells first, then beside them, then tilted; under the latch before beside it; the most room to spare
+        const rank = r => (r.tilted ? 4 : 0) + (r.place ? 2 : 0) + (r.latch ? 1 : 0);
         const turned = fitTurns(d).map(fn).filter(r => r.ok === true).sort((a, b) => rank(a) - rank(b) || (b.spare || 0) - (a.spare || 0));
         if (turned.length && (asIs.ok !== true || rank(turned[0]) < rank(asIs))) {
             const r = turned[0], same = r.o.len === given.len && r.o.wid === given.wid && r.o.ht === given.ht;
