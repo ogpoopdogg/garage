@@ -1150,7 +1150,11 @@ export const FIT_FIELDS = [
     ["sideW", "N", "Side door width", "side"],
     ["sideH", "O", "Side door height", "side"],
     ["sideCornerAt", "P", "Height where its top corners start", "side"],
-    ["sideToBack", "Q", "Side door to the back doors (inside)", "side"]
+    ["sideNarrowW", "Q", "Side door width at its narrow part (the back edge curves in)", "side"],
+    ["sideNarrowFrom", "R", "Narrow part starts (height from the floor)", "side"],
+    ["sideNarrowTo", "S", "Narrow part ends (height from the floor)", "side"],
+    ["sideStep", "T", "Step down below the floor", "side"],
+    ["sideToBack", "U", "Side door to the back doors (inside)", "side"]
 ];
 export const FIT_KEYS = FIT_FIELDS.map(f => f[0]);
 export const FIT_MAX = 1200; // inches (100 ft)
@@ -1195,14 +1199,20 @@ export function fitDoorWidthAt(m, y) {
     if (!B || B >= A || !D || D >= C || y <= D) return A;
     return A - (A - B) * (y - D) / (C - D);
 }
-// The side door's opening width at a height: N up to P, then its round top corners (radius O - P) take some off each side
+// The room a piece standing y tall on the floor has in the side door: the door's narrowest width from the floor up to y.
+// N at the floor; Q from R up to S, where the back edge curves in; above P its round top corners (radius O - P) take some off.
 export function fitSideWidthAt(m, y) {
     const N = m.sideW, O = m.sideH, P = m.sideCornerAt;
     if (!N || !O) return null;
     if (y > O) return 0;
-    if (!P || P >= O || y <= P) return N;
-    const r = Math.min(O - P, N / 2), dy = Math.min(y - P, r);
-    return N - 2 * (r - Math.sqrt(r * r - dy * dy));
+    let w = N;
+    const Q = m.sideNarrowW, R = m.sideNarrowFrom || 0;
+    if (Q && Q < N && y > R && (!m.sideNarrowTo || R < m.sideNarrowTo)) w = Q;
+    if (P && P < O && y > P) {
+        const r = Math.min(O - P, N / 2), dy = Math.min(y - P, r);
+        w = Math.min(w, N - 2 * (r - Math.sqrt(r * r - dy * dy)));
+    }
+    return w;
 }
 // The ways a box can be turned: { len (front to back), wid (across), ht (up) }
 function fitTurns(d) {
@@ -1250,13 +1260,13 @@ function fitDoor(m, o, widthAt, hKey, wKey) {
     const w = widthAt(m, o.ht), H = m[hKey];
     if (w === null) return { ok: null, why: [], need: [fitLetter(wKey), fitLetter(hKey)].filter((l, i) => !m[[wKey, hKey][i]]) };
     if (o.ht > H) return { ok: false, why: ["Too tall for the door by " + fmtInches(o.ht - H) + " in (" + fitLetter(hKey) + ")"], need: [] };
-    if (o.wid > w) return { ok: false, why: ["Too wide for the door by " + fmtInches(o.wid - w) + " in" + (w < m[wKey] ? ", where it narrows near the top" : " (" + fitLetter(wKey) + ")")], need: [] };
+    if (o.wid > w) return { ok: false, why: ["Too wide for the door by " + fmtInches(o.wid - w) + " in" + (w < m[wKey] ? (hKey === "doorH" ? ", where it narrows near the top" : ", where the door narrows") : " (" + fitLetter(wKey) + ")")], need: [] };
     return { ok: true, spare: Math.min(H - o.ht, w - o.wid), why: [], need: [] };
 }
 // Does a piece of freight fit? dims = { l, w, h } in inches (l: its length, going into the van; w: across; h: up).
 // Returns null for a missing size, or { back, side }, each:
 //   { ok: true | false | null (some measurements aren't saved yet: need lists their letters),
-//     o: { len, wid, ht } the way it goes in, asIs: it goes in the way it was typed (false: turned),
+//     o: { len, wid, ht } the way it goes in, door: how wide it is where it goes through the door, asIs: it goes in the way it was typed (false: turned),
 //     spare: inches to spare at the tightest place, tilted: only tilted up, place: where on the floor (beside the wells),
 //     why: [what's in the way], need: [letters], was: the result the way it was typed when it had to be turned }
 export function fitCheck(m, dims) {
@@ -1267,13 +1277,14 @@ export function fitCheck(m, dims) {
     const one = side => o => {
         // Through the side door the piece goes in sideways (its length across the van) or long side first and turned inside
         const door = side
-            ? [fitDoor(m, { wid: o.wid, ht: o.ht }, fitSideWidthAt, "sideH", "sideW"), fitDoor(m, { wid: o.len, ht: o.ht }, fitSideWidthAt, "sideH", "sideW")]
+            ? [Object.assign(fitDoor(m, { wid: o.wid, ht: o.ht }, fitSideWidthAt, "sideH", "sideW"), { across: o.wid }),
+                Object.assign(fitDoor(m, { wid: o.len, ht: o.ht }, fitSideWidthAt, "sideH", "sideW"), { across: o.len })]
                 .sort((a, b) => (b.ok === true) - (a.ok === true) || (b.spare || 0) - (a.spare || 0))[0]
             : fitDoor(m, o, fitDoorWidthAt, "doorH", "doorW");
         const ins = fitInside(m, o);
         const ok = door.ok === false || ins.ok === false ? false : door.ok === null || ins.ok === null ? null : true;
         const spare = [door.spare, ins.spare].filter(x => typeof x === "number");
-        return { ok, o, spare: spare.length ? Math.min(...spare) : null, tilted: ins.tilted, place: ins.place, why: door.why.concat(ins.why), need: Array.from(new Set(door.need.concat(ins.need))) };
+        return { ok, o, door: door.across || o.wid, spare: spare.length ? Math.min(...spare) : null, tilted: ins.tilted, place: ins.place, why: door.why.concat(ins.why), need: Array.from(new Set(door.need.concat(ins.need))) };
     };
     const best = fn => {
         const asIs = fn(given);

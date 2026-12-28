@@ -84,8 +84,8 @@ the days the oil was checked (no schedule; each log is a service entry named *Oi
   model's first word, so a Savana 2500 and a Savana 3500 match; the default), **All company vans**, or
   **Only this van**. Each van sends its newest 25 problems and 25 service entries. Their plates, VINs,
   parts and people's names aren't sent. Nothing from My vehicles is ever sent.
-- **Will it fit?** (a company vehicle's page): the back of the van (a photo of our vans, `van-back.jpg`, with a
-  lettered line on each size), the side door and the floor, with the sizes in inches. Type a load's length,
+- **Will it fit?** (a company vehicle's page): the back of the van and the side door (photos of our vans, `van-back.jpg` and `van-side.jpg`, with a
+  lettered line on each size) and the floor, with the sizes in inches. Type a load's length,
   width and height to see if it goes in through the back doors or the side door (the back door narrows near
   the top; it tries the load turned too, beside the wheel wells, or tilted when it's longer than the floor).
   Everyone sees them; only the admins change them (**Change measurements**, or copy them from another van).
