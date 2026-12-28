@@ -1150,11 +1150,8 @@ export const FIT_FIELDS = [
     ["sideW", "N", "Side door width", "side"],
     ["sideH", "O", "Side door height", "side"],
     ["sideCornerAt", "P", "Height where its top corners start", "side"],
-    ["sideNarrowW", "Q", "Side door width at its narrow part (the back edge curves in)", "side"],
-    ["sideNarrowFrom", "R", "Narrow part starts (height from the floor)", "side"],
-    ["sideNarrowTo", "S", "Narrow part ends (height from the floor)", "side"],
-    ["sideStep", "T", "Step down below the floor", "side"],
-    ["sideToBack", "U", "Side door to the back doors (inside)", "side"]
+    ["sideStep", "Q", "Step down below the floor", "side"],
+    ["sideToBack", "R", "Side door to the back doors (inside)", "side"]
 ];
 export const FIT_KEYS = FIT_FIELDS.map(f => f[0]);
 export const FIT_MAX = 1200; // inches (100 ft)
@@ -1200,14 +1197,12 @@ export function fitDoorWidthAt(m, y) {
     return A - (A - B) * (y - D) / (C - D);
 }
 // The room a piece standing y tall on the floor has in the side door: the door's narrowest width from the floor up to y.
-// N at the floor; Q from R up to S, where the back edge curves in; above P its round top corners (radius O - P) take some off.
+// Its sides are straight (N all the way up); above P its round top corners (radius O - P) take some off.
 export function fitSideWidthAt(m, y) {
     const N = m.sideW, O = m.sideH, P = m.sideCornerAt;
     if (!N || !O) return null;
     if (y > O) return 0;
     let w = N;
-    const Q = m.sideNarrowW, R = m.sideNarrowFrom || 0;
-    if (Q && Q < N && y > R && (!m.sideNarrowTo || R < m.sideNarrowTo)) w = Q;
     if (P && P < O && y > P) {
         const r = Math.min(O - P, N / 2), dy = Math.min(y - P, r);
         w = Math.min(w, N - 2 * (r - Math.sqrt(r * r - dy * dy)));
@@ -1260,7 +1255,7 @@ function fitDoor(m, o, widthAt, hKey, wKey) {
     const w = widthAt(m, o.ht), H = m[hKey];
     if (w === null) return { ok: null, why: [], need: [fitLetter(wKey), fitLetter(hKey)].filter((l, i) => !m[[wKey, hKey][i]]) };
     if (o.ht > H) return { ok: false, why: ["Too tall for the door by " + fmtInches(o.ht - H) + " in (" + fitLetter(hKey) + ")"], need: [] };
-    if (o.wid > w) return { ok: false, why: ["Too wide for the door by " + fmtInches(o.wid - w) + " in" + (w < m[wKey] ? (hKey === "doorH" ? ", where it narrows near the top" : ", where the door narrows") : " (" + fitLetter(wKey) + ")")], need: [] };
+    if (o.wid > w) return { ok: false, why: ["Too wide for the door by " + fmtInches(o.wid - w) + " in" + (w < m[wKey] ? (hKey === "doorH" ? ", where it narrows near the top" : ", at its round top corners") : " (" + fitLetter(wKey) + ")")], need: [] };
     return { ok: true, spare: Math.min(H - o.ht, w - o.wid), why: [], need: [] };
 }
 // Does a piece of freight fit? dims = { l, w, h } in inches (l: its length, going into the van; w: across; h: up).

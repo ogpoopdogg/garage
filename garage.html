@@ -3198,8 +3198,8 @@
         const fitOn = () => fleet() && typeof g.fitCheck === "function";
         const canEditFit = () => isBoss() && !personal;
         const FIT_COLOR = { A: "#ffcc00", B: "#ffcc00", C: "#ffcc00", D: "#ff9f43", E: "#8ab4ff", F: "#8ab4ff", G: "#35d07f", H: "#c58bff",
-            I: "#ffcc00", J: "#ff9f43", K: "#8ab4ff", L: "#8ab4ff", M: "#35d07f", N: "#ffcc00", O: "#ffcc00", P: "#ff9f43", Q: "#8ab4ff",
-            R: "#35d07f", S: "#35d07f", T: "#c58bff", U: "#8ab4ff" };
+            I: "#ffcc00", J: "#ff9f43", K: "#8ab4ff", L: "#8ab4ff", M: "#35d07f", N: "#ffcc00", O: "#ffcc00", P: "#ff9f43", Q: "#c58bff",
+            R: "#8ab4ff" };
         let fitKey = null, fitTab = "back", fitDraft = null, fitLoad = { l: "", w: "", h: "" };
         const fitM = key => g.fitMeasures(fits[key]);
         const fitByLetter = l => g.FIT_FIELDS.find(f => f[1] === l);
@@ -3244,8 +3244,8 @@
                 fitDim(m, "G", 215, 560, 1080, 560, 630, 560, K) + fitDim(m, "H", 640, 960, 640, 1075, 760, 1030, K) + "</svg>";
         }
         // The side door: the photo of our vans' side doors (van-side.jpg, 800 x 817, drawn at x 260 to 1060; the back of the van on the left), the opening
-        // traced on it (its back edge curves in around the middle, and there's a step below the floor), and the freight to scale
-        const FIT_SIDE = "M430 600 L425 520 Q447 480 447 440 Q446 370 410 330 L405 150 Q407 102 445 100 L925 100 Q955 102 955 140 L955 600 Z";
+        // traced on it (straight sides, round top corners, and a step below the floor), and the freight to scale
+        const FIT_SIDE = "M430 600 L410 150 Q412 102 450 100 L925 100 Q955 102 955 140 L955 600 Z";
         function fitSide(m, res) {
             const K = phone() ? 1.1 : 0.9;
             let box = "";
@@ -3264,10 +3264,9 @@
                 '<path d="M430 600 L432 705 L950 705 L955 600" fill="none" stroke="#fff" stroke-width="5" stroke-opacity=".85" stroke-dasharray="16 10" filter="url(#fitSh)"/>' +
                 box +
                 '<text x="1045" y="40" fill="#fff" font-size="34" font-weight="700" text-anchor="end" filter="url(#fitSh)">front →</text>' +
-                fitDim(m, "N", 430, 570, 953, 570, 690, 570, K) + fitDim(m, "Q", 447, 440, 955, 440, 700, 440, K) +
+                fitDim(m, "N", 430, 570, 953, 570, 690, 570, K) +
                 fitDim(m, "O", 1000, 600, 1000, 100, 1000, 330, K) + fitDim(m, "P", 880, 600, 880, 138, 880, 250, K) +
-                fitDim(m, "R", 375, 600, 375, 520, 375, 560, K) + fitDim(m, "S", 310, 600, 310, 350, 310, 470, K) +
-                fitDim(m, "T", 640, 600, 640, 705, 640, 660, K) + fitDim(m, "U", 405, 50, 262, 50, 320, 50, K) + "</svg>";
+                fitDim(m, "Q", 640, 600, 640, 705, 640, 660, K) + fitDim(m, "R", 405, 50, 262, 50, 320, 50, K) + "</svg>";
         }
         // The floor: inside from the side (lengths and height), then from above (widths)
         function fitFloor(m) {
