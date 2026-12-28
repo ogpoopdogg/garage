@@ -3202,7 +3202,7 @@
         const canEditFit = () => isBoss() && !personal;
         const FIT_COLOR = { A: "#ffcc00", B: "#ffcc00", C: "#ffcc00", D: "#ff9f43", E: "#8ab4ff", F: "#8ab4ff", G: "#35d07f", H: "#c58bff",
             I: "#ffcc00", J: "#ff9f43", K: "#8ab4ff", L: "#8ab4ff", M: "#35d07f", N: "#ffcc00", O: "#ffcc00", P: "#ff9f43", Q: "#c58bff",
-            R: "#8ab4ff", S: "#ff7eb6", T: "#ff7eb6" };
+            R: "#8ab4ff", S: "#ff7eb6" };
         let fitKey = null, fitTab = "back", fitDraft = null, fitLoad = { l: "", w: "", h: "" };
         const fitM = key => g.fitMeasures(fits[key]);
         const fitByLetter = l => g.FIT_FIELDS.find(f => f[1] === l);
@@ -3235,7 +3235,7 @@
                 const sx = (1130 - 148) / m.doorW, sy = (945 - 106) / m.doorH, w = Math.min(o.wid * sx, 1285), h = Math.min(o.ht * sy, 1000);
                 const c = res.back.ok === true ? "#35d07f" : res.back.ok === false ? "#ff6b5e" : "#ff9f43";
                 // Taller than the latch: drawn on one side of it (the latch is in the middle, at x 615)
-                const cx = res.back.latch ? 615 - (m.latchW || 0) * sx / 2 - w / 2 - 6 : 639;
+                const cx = res.back.latch ? 615 - g.FIT_LATCH_W * sx / 2 - w / 2 - 6 : 639;
                 box = '<rect x="' + (cx - w / 2) + '" y="' + (945 - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '" fill-opacity=".25" stroke="' + c + '" stroke-width="8"/>' +
                     '<text x="' + cx + '" y="' + (945 - h / 2 + 14) + '" font-size="44" font-weight="800" text-anchor="middle" fill="' + c + '" filter="url(#fitSh)">' + esc(g.fmtInches(o.wid) + "″ × " + g.fmtInches(o.ht) + "″") + "</text>";
             }
@@ -3245,7 +3245,7 @@
                 '<path d="M152 945 L152 715 Q160 690 220 690 L250 690 Q290 700 290 760 L290 945 M1125 945 L1125 700 Q1115 678 1050 678 L1005 678 Q962 690 962 760 L962 945" fill="none" stroke="#fff" stroke-width="5" stroke-opacity=".8" stroke-dasharray="16 10"/>' +
                 box +
                 fitDim(m, "S", 615, 945, 615, 122, 615, 330, K) + fitDim(m, "C", 850, 945, 850, 108, 850, 430, K) +
-                fitDim(m, "A", 150, 905, 1128, 905, 640, 905, K) + fitDim(m, "B", 262, 150, 1000, 150, 400, 150, K) + fitDim(m, "T", 575, 112, 655, 112, 615, 225, K) +
+                fitDim(m, "A", 150, 905, 1128, 905, 640, 905, K) + fitDim(m, "B", 262, 150, 1000, 150, 400, 150, K) +
                 fitDim(m, "D", 95, 945, 95, 420, 95, 640, K) + fitDim(m, "E", 290, 800, 962, 800, 630, 800, K) + fitDim(m, "F", 215, 945, 215, 695, 215, 780, K) +
                 fitDim(m, "G", 215, 560, 1080, 560, 630, 560, K) + fitDim(m, "H", 640, 960, 640, 1075, 760, 1030, K) + "</svg>";
         }
