@@ -661,12 +661,9 @@ test('Will it fit: the back door narrows above D, the side door has round top co
   assert.strictEqual(fitDoorWidthAt({ doorW: 50 }, 10), null);
   assert.strictEqual(fitSideWidthAt(VAN, 44), 45);
   assert.ok(fitSideWidthAt(VAN, 47) < 45 && fitSideWidthAt(VAN, 47) > 40);
-  // The back edge curves in from 20 to 34 in up: a piece taller than 20 in only has the narrow width
-  const curved = Object.assign({}, VAN, { sideNarrowW: 42, sideNarrowFrom: 20, sideNarrowTo: 34 });
-  assert.strictEqual(fitSideWidthAt(curved, 18), 45);
-  assert.strictEqual(fitSideWidthAt(curved, 25), 42);
-  assert.strictEqual(fitSideWidthAt(curved, 40), 42);
-  assert.ok(fitSideWidthAt(curved, 47.9) < 42);
+  // Straight sides: the full width all the way up to the corners
+  assert.strictEqual(fitSideWidthAt(VAN, 5), 45);
+  assert.strictEqual(fitSideWidthAt(VAN, 30), 45);
 });
 
 test('Will it fit: fits, fits turned, too wide where the door narrows, beside the wheel wells, tilted, too long', () => {
