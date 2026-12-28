@@ -3198,7 +3198,8 @@
         const fitOn = () => fleet() && typeof g.fitCheck === "function";
         const canEditFit = () => isBoss() && !personal;
         const FIT_COLOR = { A: "#ffcc00", B: "#ffcc00", C: "#ffcc00", D: "#ff9f43", E: "#8ab4ff", F: "#8ab4ff", G: "#35d07f", H: "#c58bff",
-            I: "#ffcc00", J: "#ff9f43", K: "#8ab4ff", L: "#8ab4ff", M: "#35d07f", N: "#ffcc00", O: "#ffcc00", P: "#ff9f43", Q: "#8ab4ff" };
+            I: "#ffcc00", J: "#ff9f43", K: "#8ab4ff", L: "#8ab4ff", M: "#35d07f", N: "#ffcc00", O: "#ffcc00", P: "#ff9f43", Q: "#8ab4ff",
+            R: "#35d07f", S: "#35d07f", T: "#c58bff", U: "#8ab4ff" };
         let fitKey = null, fitTab = "back", fitDraft = null, fitLoad = { l: "", w: "", h: "" };
         const fitM = key => g.fitMeasures(fits[key]);
         const fitByLetter = l => g.FIT_FIELDS.find(f => f[1] === l);
@@ -3234,28 +3235,39 @@
                     '<text x="639" y="' + (945 - h / 2 + 14) + '" font-size="44" font-weight="800" text-anchor="middle" fill="' + c + '" filter="url(#fitSh)">' + esc(g.fmtInches(o.wid) + "″ × " + g.fmtInches(o.ht) + "″") + "</text>";
             }
             return '<svg viewBox="0 0 1285 1080" role="img" aria-label="The back of the van with its measurements">' + FIT_DEFS +
-                '<image href="van-back.jpg" width="1285" height="1080" style="filter:brightness(.5) contrast(1.2) saturate(.45)"/>' +
-                '<path d="' + FIT_OPEN + '" fill="none" stroke="#fff" stroke-width="6" stroke-opacity=".9"/>' +
+                '<image href="van-back.jpg" width="1285" height="1080"/>' +
+                '<path d="' + FIT_OPEN + '" fill="none" stroke="#fff" stroke-width="6" stroke-opacity=".95" filter="url(#fitSh)"/>' +
                 '<path d="M152 945 L152 715 Q160 690 220 690 L250 690 Q290 700 290 760 L290 945 M1125 945 L1125 700 Q1115 678 1050 678 L1005 678 Q962 690 962 760 L962 945" fill="none" stroke="#fff" stroke-width="5" stroke-opacity=".8" stroke-dasharray="16 10"/>' +
                 box +
                 fitDim(m, "A", 150, 905, 1128, 905, 640, 905, K) + fitDim(m, "B", 262, 150, 1000, 150, 630, 150, K) + fitDim(m, "C", 1180, 945, 1180, 106, 1180, 520, K) +
                 fitDim(m, "D", 95, 945, 95, 420, 95, 640, K) + fitDim(m, "E", 290, 800, 962, 800, 630, 800, K) + fitDim(m, "F", 215, 945, 215, 695, 215, 780, K) +
                 fitDim(m, "G", 215, 560, 1080, 560, 630, 560, K) + fitDim(m, "H", 640, 960, 640, 1075, 760, 1030, K) + "</svg>";
         }
-        // The side door, drawn (no photo of the side yet): front on the left, back on the right
-        function fitSide(m) {
-            const ln = "#d5dade", K = phone() ? 1.15 : 1;
-            return '<svg viewBox="0 0 1000 560" role="img" aria-label="The side door with its measurements">' + FIT_DEFS +
-                '<path d="M60 430 L60 330 Q62 280 110 262 L215 236 Q250 130 300 104 Q320 92 360 92 L930 92 Q955 92 958 120 L962 430 Z" fill="#1c2024" stroke="' + ln + '" stroke-opacity=".6" stroke-width="5"/>' +
-                '<path d="M240 236 L292 120 Q300 108 318 108 L360 108 L360 236 Z" fill="#2a3036" stroke="' + ln + '" stroke-opacity=".4" stroke-width="3"/>' +
-                '<path d="M405 430 L405 150 Q405 112 443 112 L627 112 Q665 112 665 150 L665 430 Z" fill="#0b0d0f" stroke="' + ln + '" stroke-width="8"/>' +
-                '<line x1="535" y1="112" x2="535" y2="430" stroke="' + ln + '" stroke-opacity=".25" stroke-width="3" stroke-dasharray="12 9"/>' +
-                '<line x1="360" y1="430" x2="962" y2="430" stroke="' + ln + '" stroke-width="6"/>' +
-                '<circle cx="200" cy="455" r="62" fill="#0c0e10" stroke="' + ln + '" stroke-opacity=".6" stroke-width="5"/><circle cx="800" cy="455" r="62" fill="#0c0e10" stroke="' + ln + '" stroke-opacity=".6" stroke-width="5"/>' +
-                '<path d="M720 430 Q725 370 800 365 Q875 370 880 430" fill="none" stroke="' + ln + '" stroke-opacity=".7" stroke-width="5" stroke-dasharray="14 9"/>' +
-                '<text x="70" y="60" fill="#9aa1a9" font-size="30">← front</text><text x="960" y="60" fill="#9aa1a9" font-size="30" text-anchor="end">back →</text>' +
-                fitDim(m, "N", 405, 480, 665, 480, 535, 480, K) + fitDim(m, "O", 370, 430, 370, 112, 370, 270, K) + fitDim(m, "P", 705, 430, 705, 150, 705, 300, K) +
-                fitDim(m, "Q", 665, 180, 962, 180, 815, 180, K) + "</svg>";
+        // The side door: the photo of our vans' side doors (van-side.jpg, 800 x 817, drawn at x 260 to 1060; the back of the van on the left), the opening
+        // traced on it (its back edge curves in around the middle, and there's a step below the floor), and the freight to scale
+        const FIT_SIDE = "M430 600 L425 520 Q447 480 447 440 Q446 370 410 330 L405 150 Q407 102 445 100 L925 100 Q955 102 955 140 L955 600 Z";
+        function fitSide(m, res) {
+            const K = phone() ? 1.1 : 0.9;
+            let box = "";
+            const o = res && res.side && res.side.o;
+            if (o && m.sideW && m.sideH && res.side.ok !== null) {
+                // Through the side door the piece shows its width or its length, whichever went through (the narrower one that fits)
+                const across = res.side.door || o.wid;
+                const sx = (953 - 430) / m.sideW, sy = (600 - 100) / m.sideH, w = Math.min(across * sx, 800), h = Math.min(o.ht * sy, 600);
+                const c = res.side.ok ? "#35d07f" : "#ff6b5e";
+                box = '<rect x="' + (691 - w / 2) + '" y="' + (600 - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '" fill-opacity=".25" stroke="' + c + '" stroke-width="8"/>' +
+                    '<text x="691" y="' + (600 - h / 2 + 14) + '" font-size="44" font-weight="800" text-anchor="middle" fill="' + c + '" filter="url(#fitSh)">' + esc(g.fmtInches(across) + "″ × " + g.fmtInches(o.ht) + "″") + "</text>";
+            }
+            return '<svg viewBox="260 0 800 817" role="img" aria-label="The side door of the van with its measurements">' + FIT_DEFS +
+                '<image href="van-side.jpg" x="260" width="800" height="817"/>' +
+                '<path d="' + FIT_SIDE + '" fill="none" stroke="#fff" stroke-width="6" stroke-opacity=".95" filter="url(#fitSh)"/>' +
+                '<path d="M430 600 L432 705 L950 705 L955 600" fill="none" stroke="#fff" stroke-width="5" stroke-opacity=".85" stroke-dasharray="16 10" filter="url(#fitSh)"/>' +
+                box +
+                '<text x="1045" y="40" fill="#fff" font-size="34" font-weight="700" text-anchor="end" filter="url(#fitSh)">front →</text>' +
+                fitDim(m, "N", 430, 570, 953, 570, 690, 570, K) + fitDim(m, "Q", 447, 440, 955, 440, 700, 440, K) +
+                fitDim(m, "O", 1000, 600, 1000, 100, 1000, 330, K) + fitDim(m, "P", 880, 600, 880, 138, 880, 250, K) +
+                fitDim(m, "R", 375, 600, 375, 520, 375, 560, K) + fitDim(m, "S", 310, 600, 310, 350, 310, 470, K) +
+                fitDim(m, "T", 640, 600, 640, 705, 640, 660, K) + fitDim(m, "U", 405, 50, 262, 50, 320, 50, K) + "</svg>";
         }
         // The floor: inside from the side (lengths and height), then from above (widths)
         function fitFloor(m) {
@@ -3300,7 +3312,7 @@
             if (!canEditFit()) fitDraft = null;
             $("fitTabs").querySelectorAll("[data-fit-tab]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.fitTab === fitTab)));
             const fr = fitResult();
-            setHtml($("fitPic"), fitTab === "side" ? fitSide(m) : fitTab === "floor" ? fitFloor(m) : fitBack(m, fr.res));
+            setHtml($("fitPic"), fitTab === "side" ? fitSide(m, fr.res) : fitTab === "floor" ? fitFloor(m) : fitBack(m, fr.res));
             setHtml($("fitRes"), fr.html);
             $("fitWho").textContent = typeof raw.at === "number" ? "Last changed by " + who(raw.by || "") + " · " + ago(raw.at) : Object.keys(m).length ? "" : "Not measured yet." + (canEditFit() ? " Tap Change measurements." : " An admin types them in.");
             const rows = g.FIT_FIELDS.filter(f => f[3] === fitTab);
@@ -3347,7 +3359,7 @@
                 fitDraft[e.target.dataset.fitIn] = e.target.value;
                 const n = g.parseInches(e.target.value);
                 e.target.classList.toggle("bad", n !== null && (Number.isNaN(n) || n <= 0 || n > g.FIT_MAX));
-                setHtml($("fitPic"), fitTab === "side" ? fitSide(fitM(fitKey)) : fitTab === "floor" ? fitFloor(fitM(fitKey)) : fitBack(fitM(fitKey), fitResult().res));
+                setHtml($("fitPic"), fitTab === "side" ? fitSide(fitM(fitKey), fitResult().res) : fitTab === "floor" ? fitFloor(fitM(fitKey)) : fitBack(fitM(fitKey), fitResult().res));
                 return;
             }
             if (["fitL", "fitW", "fitH"].includes(e.target.id)) {
@@ -3355,6 +3367,7 @@
                 const fr = fitResult();
                 setHtml($("fitRes"), fr.html);
                 if (fitTab === "back") setHtml($("fitPic"), fitBack(fitM(fitKey), fr.res));
+                else if (fitTab === "side") setHtml($("fitPic"), fitSide(fitM(fitKey), fr.res));
             }
         });
         $("fitModal").addEventListener("change", e => {

@@ -7,11 +7,11 @@
 // - Firebase's own traffic (the database and sign-in) always goes straight to the network. With no signal the page
 //   shows the data it saved on the device last time (garage.html, "saved copy").
 
-const CACHE = "garage-v5";
+const CACHE = "garage-v6";
 const SHELL = [
     "./", "garage.html", "garage-core.js", "garage.webmanifest",
     "../timeclock/tc-core.js", "../timeclock/firebase-config.js",
-    "logo.svg", "van-back.jpg", "favicon-32.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"
+    "logo.svg", "van-back.jpg", "van-side.jpg", "favicon-32.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"
 ];
 const LIBS = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/)/;
 
