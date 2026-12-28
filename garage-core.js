@@ -1143,7 +1143,6 @@ export const FIT_FIELDS = [
     ["insideW", "G", "Inside width above the wheel wells", "back"],
     ["floorH", "H", "Floor height from the ground", "back"],
     ["latchH", "S", "Floor to the bottom of the latch (middle)", "back"],
-    ["latchW", "T", "Latch width", "back"],
     ["floorLen", "I", "Floor length (back doors to seats)", "floor"],
     ["doorToWell", "J", "Back doors to the wheel wells", "floor"],
     ["wellLen", "K", "Wheel well length", "floor"],
@@ -1156,6 +1155,8 @@ export const FIT_FIELDS = [
     ["sideToBack", "R", "Side door to the back doors (inside)", "side"]
 ];
 export const FIT_KEYS = FIT_FIELDS.map(f => f[0]);
+// The latch in the middle at the top of the back doors is the same size on every van (Justin, 2026-12-28), so it isn't measured per van
+export const FIT_LATCH_W = 4; // inches across: PLACEHOLDER until Justin gives the real size
 export const FIT_MAX = 1200; // inches (100 ft)
 export const FIT_PREFIX = "_fit_";
 const fitLetter = k => (FIT_FIELDS.find(f => f[0] === k) || [])[1] || "";
@@ -1260,8 +1261,7 @@ function fitDoor(m, o, widthAt, hKey, wKey) {
     if (o.wid > w) return { ok: false, why: ["Too wide for the door by " + fmtInches(o.wid - w) + " in" + (w < m[wKey] ? (hKey === "doorH" ? ", where it narrows near the top" : ", at its round top corners") : " (" + fitLetter(wKey) + ")")], need: [] };
     if (hKey === "doorH" && m.latchH && m.latchH < H && o.ht > m.latchH) {
         // Taller than the bottom of the latch (S, in the middle at the top): it has to go in beside the latch, on one side
-        if (!m.latchW) return { ok: null, why: [], need: ["T"] };
-        const room = (w - m.latchW) / 2;
+        const room = (w - FIT_LATCH_W) / 2;
         if (o.wid > room) return { ok: false, why: ["Too tall to go under the latch by " + fmtInches(o.ht - m.latchH) + " in (S), and too wide to go beside it by " + fmtInches(o.wid - Math.max(room, 0)) + " in"], need: [] };
         return { ok: true, spare: Math.min(H - o.ht, room - o.wid), latch: true, why: [], need: [] };
     }

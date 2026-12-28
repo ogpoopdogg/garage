@@ -703,18 +703,14 @@ test('Will it fit: kept with the cleared oil checks (no new rules), read back pe
   assert.deepStrictEqual(fitMeasures(fitStored(cleared)['12']), { doorW: 53.375, doorH: 49.4 });
 });
 
-test('Will it fit: the latch at the top of the back doors (S, T)', () => {
+test('Will it fit: the latch at the top of the back doors (S, one latch size for every van)', () => {
   const L = Object.assign({}, VAN, { doorH: 50, latchH: 47 });
   // Under the latch: fine, and the room to spare counts from the latch
   let r = fitCheck(L, { l: 40, w: 30, h: 46 });
   assert.strictEqual(r.back.ok, true);
   assert.strictEqual(r.back.latch, false);
-  // Taller than the latch every way round, with no latch width: can't tell yet
-  r = fitCheck(L, { l: 48, w: 48, h: 48 });
-  assert.strictEqual(r.back.ok, null);
-  assert.deepStrictEqual(r.back.need, ['T']);
-  // With the latch width: too wide to go beside it
-  const L2 = Object.assign({}, L, { latchW: 4 });
+  // Taller than the latch every way round: too wide to go beside it
+  const L2 = L;
   r = fitCheck(L2, { l: 48, w: 48, h: 48 });
   assert.strictEqual(r.back.ok, false);
   assert.match(r.back.why.join(' '), /under the latch/);
