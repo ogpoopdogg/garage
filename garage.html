@@ -2774,7 +2774,7 @@
                 (openN ? '<span class="tag warn">' + openN + (openN === 1 ? " open problem" : " open problems") + "</span>" : '<span class="tag live">No open problems</span>') +
                 (svcDue === "overdue" ? '<span class="tag warn">Service overdue</span>' : svcDue === "soon" ? '<span class="tag soon">Service due soon</span>' : "") +
                 (v.inClock && a ? oilDueTag(v).tag : personal ? '<span class="tag own">My vehicle</span>' : v.listed ? '<span class="tag own">Added in Garage</span>' : '<span class="tag">Not in the van list</span>') + "</div></div>" +
-                '<div class="panel-actions"><button type="button" class="btn sm primary" id="askAi">Ask AI</button>' + (fitOn() ? '<button type="button" class="btn sm" id="fitBtn">Will it fit?</button>' : "") + '<button type="button" class="btn sm" id="odoBtn">Update km</button>' + (canResetInfo() ? '<button type="button" class="btn sm danger" id="resetInfo">Reset all info</button>' : "") + (canRemoveVehicle() ? '<button type="button" class="btn sm danger" id="removeVehicle">Remove vehicle</button>' : "") + "</div></div>" +
+                '<div class="panel-actions"><button type="button" class="btn sm primary" id="askAi">Ask AI</button>' + (fitOn(key) ? '<button type="button" class="btn sm" id="fitBtn">Will it fit?</button>' : "") + '<button type="button" class="btn sm" id="odoBtn">Update km</button>' + (canResetInfo() ? '<button type="button" class="btn sm danger" id="resetInfo">Reset all info</button>' : "") + (canRemoveVehicle() ? '<button type="button" class="btn sm danger" id="removeVehicle">Remove vehicle</button>' : "") + "</div></div>" +
                 '<div class="v-cols"><div>' +
                     ('<div class="card"><div class="card-head"><div><h3>Vehicle problems' + (openN ? ' <span class="tab-count">' + openN + "</span>" : "") + '</h3><p class="hint">' + (a ? "From drivers\' Vehicle Check, or added here. Fixed ones stay here." : "Problems with this vehicle. Fixed ones stay here.") + '</p></div><button type="button" class="btn sm primary" id="addProblem">+ Add problem</button></div>' +
                         '<div class="list">' + (probs.map(r => problemHtml(r, false)).join("") || empty("No problems reported for this vehicle.")) + "</div></div>") +
@@ -2846,7 +2846,7 @@
                     (a ? act("oil", "", PI.drop, "Oil checks", oil ? oil.next === null ? "Off" : oil.next === "shift" ? "Every shift" : oil.due ? "Due" : "Next " + esc(fmtKey(oil.next)) : "")
                         : act("oil", "", PI.drop, "Oil checks", o.oilLogDay ? "Last " + esc(fmtKey(o.oilLogDay)) : "Log that you checked")) +
                     act("#askAi", "blue", PI.spark, "Ask AI", "About this vehicle") +
-                    (fitOn() ? act("#fitBtn", "wide", PI.ruler, "Will it fit?", "Door sizes, check a load") : "") +
+                    (fitOn(key) ? act("#fitBtn", "wide", PI.ruler, "Will it fit?", "Door sizes, check a load") : "") +
                 "</div>" +
                 (attn.length ? '<div class="ph-label">Needs attention</div><div class="ph-rows" style="margin-top:0">' +
                     attn.map(([sec, st, t]) => '<button type="button" class="ph-row st-' + st + '" data-sec="' + sec + '"><span class="ph-dot"></span><span class="r-text">' + esc(short(t, 90)) + "</span>" + PI.go + "</button>").join("") + "</div>" : "") +
@@ -3182,7 +3182,7 @@
             else if (e.target.closest("#addRem")) openRem(key, null);
             else if (e.target.closest("#addProblem")) addProblem(key);
             else if (e.target.closest("#askAi")) openAi(key);
-            else if (e.target.closest("#fitBtn") && fitOn()) openFit(key);
+            else if (e.target.closest("#fitBtn") && fitOn(key)) openFit(key);
             else if (e.target.closest("#odoBtn")) updateKm(key);
             else if (e.target.closest("#removeVehicle") && canRemoveVehicle()) removeVehicle(key);
             else if (e.target.closest("#resetInfo") && canResetInfo()) resetInfo(key);
@@ -3195,11 +3195,14 @@
         // The van's openings, a lettered line on each size (Back: the photo of the back of our vans; Side door and Floor: drawings),
         // a check of whether a load goes in (g.fitCheck), and the measurements in inches (kept with the cleared oil checks, whose rules
         // already let only the admins change them: Justin 2026-12-27 wanted no new rules; see fitStored). Company vehicles only.
-        const fitOn = () => fleet() && typeof g.fitCheck === "function";
+        // Justin 2026-12-28: no Will it fit? on 10, 15 and Blue Thunder. The whole name has to match ("Van 15" and "#15" too, but not "115")
+        const FIT_OFF = ["10", "15", "bluethunder"];
+        const fitOff = key => FIT_OFF.includes(String(vName(key) || "").toLowerCase().replace(/^\s*(van|truck)\b/, "").replace(/[\s#.\-_]/g, ""));
+        const fitOn = key => fleet() && typeof g.fitCheck === "function" && !(key && fitOff(key));
         const canEditFit = () => isBoss() && !personal;
         const FIT_COLOR = { A: "#ffcc00", B: "#ffcc00", C: "#ffcc00", D: "#ff9f43", E: "#8ab4ff", F: "#8ab4ff", G: "#35d07f", H: "#c58bff",
             I: "#ffcc00", J: "#ff9f43", K: "#8ab4ff", L: "#8ab4ff", M: "#35d07f", N: "#ffcc00", O: "#ffcc00", P: "#ff9f43", Q: "#c58bff",
-            R: "#8ab4ff" };
+            R: "#8ab4ff", S: "#ff7eb6", T: "#ff7eb6" };
         let fitKey = null, fitTab = "back", fitDraft = null, fitLoad = { l: "", w: "", h: "" };
         const fitM = key => g.fitMeasures(fits[key]);
         const fitByLetter = l => g.FIT_FIELDS.find(f => f[1] === l);
@@ -3231,15 +3234,18 @@
             if (o && m.doorW && m.doorH) {
                 const sx = (1130 - 148) / m.doorW, sy = (945 - 106) / m.doorH, w = Math.min(o.wid * sx, 1285), h = Math.min(o.ht * sy, 1000);
                 const c = res.back.ok === true ? "#35d07f" : res.back.ok === false ? "#ff6b5e" : "#ff9f43";
-                box = '<rect x="' + (639 - w / 2) + '" y="' + (945 - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '" fill-opacity=".25" stroke="' + c + '" stroke-width="8"/>' +
-                    '<text x="639" y="' + (945 - h / 2 + 14) + '" font-size="44" font-weight="800" text-anchor="middle" fill="' + c + '" filter="url(#fitSh)">' + esc(g.fmtInches(o.wid) + "″ × " + g.fmtInches(o.ht) + "″") + "</text>";
+                // Taller than the latch: drawn on one side of it (the latch is in the middle, at x 615)
+                const cx = res.back.latch ? 615 - (m.latchW || 0) * sx / 2 - w / 2 - 6 : 639;
+                box = '<rect x="' + (cx - w / 2) + '" y="' + (945 - h) + '" width="' + w + '" height="' + h + '" fill="' + c + '" fill-opacity=".25" stroke="' + c + '" stroke-width="8"/>' +
+                    '<text x="' + cx + '" y="' + (945 - h / 2 + 14) + '" font-size="44" font-weight="800" text-anchor="middle" fill="' + c + '" filter="url(#fitSh)">' + esc(g.fmtInches(o.wid) + "″ × " + g.fmtInches(o.ht) + "″") + "</text>";
             }
             return '<svg viewBox="0 0 1285 1080" role="img" aria-label="The back of the van with its measurements">' + FIT_DEFS +
                 '<image href="van-back.jpg" width="1285" height="1080"/>' +
                 '<path d="' + FIT_OPEN + '" fill="none" stroke="#fff" stroke-width="6" stroke-opacity=".95" filter="url(#fitSh)"/>' +
                 '<path d="M152 945 L152 715 Q160 690 220 690 L250 690 Q290 700 290 760 L290 945 M1125 945 L1125 700 Q1115 678 1050 678 L1005 678 Q962 690 962 760 L962 945" fill="none" stroke="#fff" stroke-width="5" stroke-opacity=".8" stroke-dasharray="16 10"/>' +
                 box +
-                fitDim(m, "A", 150, 905, 1128, 905, 640, 905, K) + fitDim(m, "B", 262, 150, 1000, 150, 630, 150, K) + fitDim(m, "C", 1180, 945, 1180, 106, 1180, 520, K) +
+                fitDim(m, "S", 615, 945, 615, 122, 615, 330, K) + fitDim(m, "C", 850, 945, 850, 108, 850, 430, K) +
+                fitDim(m, "A", 150, 905, 1128, 905, 640, 905, K) + fitDim(m, "B", 262, 150, 1000, 150, 400, 150, K) + fitDim(m, "T", 575, 112, 655, 112, 615, 225, K) +
                 fitDim(m, "D", 95, 945, 95, 420, 95, 640, K) + fitDim(m, "E", 290, 800, 962, 800, 630, 800, K) + fitDim(m, "F", 215, 945, 215, 695, 215, 780, K) +
                 fitDim(m, "G", 215, 560, 1080, 560, 630, 560, K) + fitDim(m, "H", 640, 960, 640, 1075, 760, 1030, K) + "</svg>";
         }
@@ -3293,6 +3299,7 @@
             if (!r.asIs) notes.push("Turn it: " + g.fmtInches(o.wid) + " wide, " + g.fmtInches(o.ht) + " tall, " + g.fmtInches(o.len) + " long into the van." +
                 (r.was && r.was.why && r.was.why.length ? " The way you typed it: " + r.was.why[0].toLowerCase() + "." : ""));
             if (r.place) notes.push("It's wider than between the wheel wells, so it sits " + r.place + ".");
+            if (r.latch) notes.push("It's taller than the latch, so it goes in on one side of it, not in the middle.");
             if (r.tilted) notes.push("Only tilted up, from the floor at the back doors toward the ceiling at the front.");
             return '<div class="fit-r ok">✓ Fits through the ' + esc(door.toLowerCase()) + "<small>" + esc(notes.join(" ")) + "</small></div>";
         }
@@ -3318,7 +3325,7 @@
             setHtml($("fitRows"), rows.map(([k, l, name]) => '<div class="fit-row"><span class="fit-l" style="background:' + FIT_COLOR[l] + '">' + l + '</span><span class="fit-n">' + esc(name) + "</span>" +
                 (edit ? '<input class="input" data-fit-in="' + k + '" inputmode="decimal" autocomplete="off" maxlength="20" placeholder="in" aria-label="' + esc(l + ": " + name + ", inches") + '" value="' + esc(fitDraft[k] || "") + '">'
                     : typeof m[k] === "number" ? '<span class="fit-v">' + esc(fitIn(m[k])) + "</span>" : '<span class="fit-v none">Not measured</span>') + "</div>").join(""));
-            const others = vehicles.filter(v => v.key !== fitKey && Object.keys(fitM(v.key)).length);
+            const others = vehicles.filter(v => v.key !== fitKey && !fitOff(v.key) && Object.keys(fitM(v.key)).length);
             setHtml($("fitEdit"), !canEditFit() ? "" : edit
                 ? (others.length ? '<select class="input" id="fitCopy" aria-label="Copy the measurements of another van"><option value="">Copy from another van…</option>' + others.map(v => '<option value="' + esc(v.key) + '">' + esc(v.name) + "</option>").join("") + "</select>" : "") +
                     '<button type="button" class="btn ghost" id="fitCancel">Cancel</button><button type="button" class="btn primary" id="fitSave">Save</button>'
