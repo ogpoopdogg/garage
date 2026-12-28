@@ -668,7 +668,7 @@ test('Will it fit: the back door narrows above D, the side door has round top co
 
 test('Will it fit: fits, fits turned, too wide where the door narrows, beside the wheel wells, tilted, too long', () => {
   let r = fitCheck(VAN, { l: 48, w: 40, h: 44 });
-  assert.strictEqual(r.back.ok, true); assert.strictEqual(r.back.asIs, true); assert.ok(Math.abs(r.back.spare - 5.4) < 1e-9);
+  assert.strictEqual(r.back.ok, true); assert.strictEqual(r.back.asIs, true); assert.ok(Math.abs(r.back.spare - 3.4) < 1e-9); // 49.4 - 2 (the latch) - 44
   // 52 wide and 46 tall hits the top corners; laid on its side it goes in
   r = fitCheck(VAN, { l: 30, w: 52, h: 46 });
   assert.strictEqual(r.back.ok, true); assert.strictEqual(r.back.asIs, false);
@@ -722,4 +722,14 @@ test('Will it fit: the latch at the top of the back doors (S, one latch size for
   assert.strictEqual(r.back.was.latch, true);
   // The side door doesn't care about the latch
   assert.strictEqual(fitCheck(L2, { l: 30, w: 30, h: 46 }).side.latch, false);
+});
+
+test('Will it fit: without S the latch hangs 2 in down from the top (C)', () => {
+  const V = Object.assign({}, VAN, { doorH: 50 });
+  delete V.latchH;
+  assert.strictEqual(fitCheck(V, { l: 60, w: 50, h: 48 }).back.latch, false); // under it (48 <= 50 - 2)
+  const r = fitCheck(V, { l: 60, w: 18, h: 49 });
+  assert.strictEqual(r.back.ok, true);
+  assert.strictEqual(r.back.asIs, false);
+  assert.strictEqual(r.back.was.latch, true);
 });
